@@ -1,11 +1,6 @@
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  ResponsiveContainer,
-  XAxis,
-  YAxis,
+  Bar, BarChart, CartesianGrid, LabelList,
+  ResponsiveContainer, XAxis, YAxis,
 } from "recharts";
 import { categoryColor, type DayBar } from "../api";
 
@@ -15,12 +10,10 @@ interface Row {
   [cat: string]: number | string;
 }
 
-export default function DayBarChart({ bars, height = 220 }: { bars: DayBar[]; height?: number }) {
+export default function DayBarChart({ bars, height = 200 }: { bars: DayBar[]; height?: number }) {
   const cats: string[] = [];
   bars.forEach((b) =>
-    b.segments.forEach((s) => {
-      if (!cats.includes(s.category)) cats.push(s.category);
-    })
+    b.segments.forEach((s) => { if (!cats.includes(s.category)) cats.push(s.category); })
   );
 
   const data: Row[] = bars.map((b) => {
@@ -34,9 +27,9 @@ export default function DayBarChart({ bars, height = 220 }: { bars: DayBar[]; he
 
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ top: 22, right: 8, left: 8, bottom: 0 }} barCategoryGap="28%">
-        <CartesianGrid vertical={false} stroke="#ECECEF" />
-        <XAxis dataKey="weekday" tickLine={false} axisLine={false} />
+      <BarChart data={data} margin={{ top: 20, right: 4, left: 4, bottom: 0 }} barCategoryGap="30%">
+        <CartesianGrid vertical={false} stroke="var(--border)" />
+        <XAxis dataKey="weekday" tickLine={false} axisLine={false} tick={{ fontSize: 10.5 }} />
         <YAxis hide domain={[0, "dataMax"]} />
         {cats.map((c, i) => (
           <Bar
@@ -44,7 +37,7 @@ export default function DayBarChart({ bars, height = 220 }: { bars: DayBar[]; he
             dataKey={c}
             stackId="a"
             fill={categoryColor(c)}
-            radius={i === cats.length - 1 ? [5, 5, 0, 0] : [0, 0, 0, 0]}
+            radius={i === cats.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0]}
             isAnimationActive={false}
           >
             {i === cats.length - 1 && (

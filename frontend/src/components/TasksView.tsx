@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, categoryColor, fmtDuration } from "../api";
-import { Card, CardSkeleton, Dot, Empty } from "./ui";
+import { Dot, Empty, Panel, PanelSkeleton } from "./shared";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
 import DayBarChart from "./DayBarChart";
 
 function fmtShortDate(iso: string): string {
-  const d = new Date(iso + "T00:00:00");
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return new Date(iso + "T00:00:00").toLocaleDateString("en-US", {
+    month: "short", day: "numeric",
+  });
 }
 
 export default function TasksView() {
@@ -17,74 +21,88 @@ export default function TasksView() {
   const rows = (data?.tasks ?? [])
     .slice()
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
-    .slice(0, 40);
+    .slice(0, 50);
 
   return (
-    <>
-      <div className="view-head">
-        <h1 className="page-title">Tasks</h1>
+    <div className="flex flex-col gap-2.5">
+      <div className="mb-0.5">
+        <h1 className="text-[13px] font-semibold text-muted-foreground uppercase tracking-wider">
+          Tasks
+        </h1>
       </div>
 
       {isLoading && (
-        <div className="col">
-          <CardSkeleton lines={5} />
-          <CardSkeleton lines={6} />
+        <div className="flex flex-col gap-2.5">
+          <PanelSkeleton rows={5} />
+          <PanelSkeleton rows={6} />
         </div>
       )}
-      {isError && (
-        <Card>
-          <Empty>Could not load tasks.</Empty>
-        </Card>
-      )}
+      {isError && <Panel><Empty>Could not load tasks.</Empty></Panel>}
 
       {data && (
-        <div className="col">
-          <Card>
-            <div className="card-head">
-              <span className="card-title">Last 7 days</span>
-            </div>
+        <div className="grid grid-cols-[1fr_2fr] gap-2.5 items-start">
+          {/* Bar chart panel */}
+          <Panel title="Last 7 days">
             {data.bars.length === 0 ? (
               <Empty>No activity yet.</Empty>
             ) : (
-              <DayBarChart bars={data.bars} />
+              <DayBarChart bars={data.bars} height={190} />
             )}
-          </Card>
+          </Panel>
 
-          <Card>
+          {/* Task table panel */}
+          <Panel title="Recorded tasks" noPad>
             {rows.length === 0 ? (
-              <Empty>No tasks recorded.</Empty>
+              <div className="px-3 py-2.5">
+                <Empty>No tasks recorded.</Empty>
+              </div>
             ) : (
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Project</th>
-                    <th>Date</th>
-                    <th className="right">Duration</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent border-border">
+                    <TableHead className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground py-1.5 h-auto">
+                      Title
+                    </TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground py-1.5 h-auto">
+                      Project
+                    </TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground py-1.5 h-auto">
+                      Date
+                    </TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground py-1.5 h-auto text-right">
+                      Duration
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {rows.map((t, i) => (
-                    <tr key={`${t.title}-${t.date}-${i}`}>
-                      <td className="cell-title">{t.title}</td>
-                      <td>
-                        <span className="cell-proj">
+                    <TableRow
+                      key={`${t.title}-${t.date}-${i}`}
+                      className="hover:bg-secondary/40 border-border"
+                    >
+                      <TableCell className="text-[12.5px] font-medium py-1.5">{t.title}</TableCell>
+                      <TableCell className="py-1.5">
+                        <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
                           <Dot color={categoryColor(t.category)} />
                           {t.project || t.category}
                         </span>
-                      </td>
-                      <td className="cell-date">{fmtShortDate(t.date)}</td>
-                      <td className="right">
-                        <span className="pill">{fmtDuration(t.minutes)}</span>
-                      </td>
-                    </tr>
+                      </TableCell>
+                      <TableCell className="text-[12px] text-muted-foreground tabular-nums py-1.5">
+                        {fmtShortDate(t.date)}
+                      </TableCell>
+                      <TableCell className="text-right py-1.5">
+                        <span className="text-[11px] font-semibold tabular-nums bg-secondary rounded px-1.5 py-0.5 text-muted-foreground">
+                          {fmtDuration(t.minutes)}
+                        </span>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
-          </Card>
+          </Panel>
         </div>
       )}
-    </>
+    </div>
   );
 }
