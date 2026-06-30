@@ -1,0 +1,9 @@
+{
+  "name": "mosaic-visual",
+  "private": true,
+  "type": "module",
+  "description": "Playwright screenshot harness for verifying the Mosaic dashboard",
+  "dependencies": {
+    "playwright": "^1.48.0"
+  }
+}

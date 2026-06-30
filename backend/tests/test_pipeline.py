@@ -1,0 +1,48 @@
+from datetime import date
+
+from mosaic.coaching import pipeline
+from mosaic.coaching.schemas import AppStat, DayContext, TimelineBlock
+from mosaic.store import repo
+
+DAY = date(2026, 6, 30)
+
+
+def _fake_ctx(*_args, **_kwargs):
+    return DayContext(
+        date=DAY,
+        total_active_minutes=120,
+        apps=[
+            AppStat(app="Code", minutes=80, title_samples=["a.py", "b.py"]),
+            AppStat(app="Google-chrome", minutes=40, title_samples=["docs"]),
+        ],
+        timeline=[
+            TimelineBlock(start="2026-06-30T09:00:00", end="2026-06-30T10:20:00", app="Code", title="a.py", minutes=80),
+        ],
+    )
+
+
+def test_pipeline_mock_persists(settings, monkeypatch):
+    monkeypatch.setattr(pipeline, "AW", lambda *a, **k: object())
+    monkeypatch.setattr(pipeline, "build_day_context", _fake_ctx)
+
+    result = pipeline.run(DAY, settings, provider="mock")
+
+    assert result.output is not None
+    assert result.provider == "mock"
+    assert result.output.narrative.total_active_minutes == 120
+
+    # persisted to SQLite
+    stored = repo.get_output(settings, DAY)
+    assert stored is not None and stored.narrative.headline
+
+    # markdown exported
+    assert (settings.exports_dir / "2026-06-30.md").exists()
+
+
+def test_dry_run_skips_llm(settings, monkeypatch):
+    monkeypatch.setattr(pipeline, "AW", lambda *a, **k: object())
+    monkeypatch.setattr(pipeline, "build_day_context", _fake_ctx)
+
+    result = pipeline.run(DAY, settings, dry_run=True)
+    assert result.output is None
+    assert result.context.total_active_minutes == 120

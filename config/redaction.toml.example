@@ -1,0 +1,5 @@
+# Example redaction denylist. Copy to ~/.config/mosaic/redaction.toml and edit.
+default_action = "drop"
+apps = ["1password", "keepassxc", "bitwarden", "signal"]
+title_regex = ["(?i)password", "(?i)\\bOTP\\b", "(?i)secret", "(?i)bank"]
+url_domains = ["mail.google.com", "*.bank.com"]

@@ -1,0 +1,14 @@
+[Unit]
+Description=Mosaic AW datastore (aw-server-rust, headless)
+Documentation=https://docs.activitywatch.net
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# aw-server-rust binds 127.0.0.1:5600 by default; data in ~/.local/share/activitywatch/aw-server-rust/
+ExecStart=/opt/activitywatch/aw-server-rust/aw-server-rust
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

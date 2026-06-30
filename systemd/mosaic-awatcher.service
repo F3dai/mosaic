@@ -1,0 +1,14 @@
+[Unit]
+Description=Mosaic Wayland watcher (aw-awatcher: window + afk)
+After=mosaic-aw-server.service graphical-session.target
+Wants=mosaic-aw-server.service
+PartOf=graphical-session.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/aw-awatcher
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

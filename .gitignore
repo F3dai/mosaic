@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+backend/.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+*.local
+
+# Secrets & local data (these live in ~/.config/mosaic and ~/.local/share/mosaic,
+# but never commit any stray copies)
+*.env
+!*.env.example
+*.db
+*.sqlite
+
+# OS
+.DS_Store

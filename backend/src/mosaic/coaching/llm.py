@@ -1,0 +1,211 @@
+"""Provider-agnostic LLM client.
+
+One interface over three providers selected by config:
+  - openrouter / ollama : OpenAI-compatible chat API, JSON-object response + validate/repair
+  - mock                : deterministic CoachingOutput synthesized from the DayContext
+                          (no network, no spend) — the backbone of the test/dev loop.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import defaultdict
+from datetime import date as Date
+from typing import TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+from ..config import ProviderProfile
+from .schemas import (
+    AutomationCandidate,
+    AutomationCandidates,
+    AutomationEvidence,
+    CategorySlice,
+    CoachingOutput,
+    DailyNarrative,
+    DayContext,
+    Project,
+    ProjectReconstruction,
+    TaskItem,
+)
+
+T = TypeVar("T", bound=BaseModel)
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+def _extract_json(text: str, strip_think: bool) -> str:
+    if strip_think:
+        text = _THINK.sub("", text)
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z]*\n?", "", text)
+        text = re.sub(r"\n?```$", "", text).strip()
+    i, j = text.find("{"), text.rfind("}")
+    if i != -1 and j != -1:
+        text = text[i : j + 1]
+    return text
+
+
+class LLMClient:
+    def __init__(self, profile: ProviderProfile) -> None:
+        self.profile = profile
+
+    def complete(self, *, system: str, user: str, schema: type[T], max_tokens: int = 3000) -> T:
+        if self.profile.name == "mock":
+            return _mock(schema, user)  # type: ignore[return-value]
+
+        from openai import OpenAI
+
+        client = OpenAI(base_url=self.profile.base_url, api_key=self.profile.resolved_key())
+        system_prompt = system + ("\n/no_think" if self.profile.strip_think else "")
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user},
+        ]
+        text = self._call(client, messages, max_tokens)
+        try:
+            return schema.model_validate_json(_extract_json(text, self.profile.strip_think))
+        except (ValidationError, json.JSONDecodeError) as exc:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        f"Your previous reply failed validation: {exc}\n"
+                        "Return ONLY a single JSON object matching the requested schema, no prose."
+                    ),
+                }
+            )
+            text = self._call(client, messages, max_tokens)
+            return schema.model_validate_json(_extract_json(text, self.profile.strip_think))
+
+    def _call(self, client, messages: list[dict], max_tokens: int) -> str:
+        kwargs: dict = dict(
+            model=self.profile.model,
+            messages=messages,
+            max_tokens=max_tokens,
+            temperature=0.4,
+            response_format={"type": "json_object"},
+        )
+        if self.profile.name == "openrouter":
+            # Only route to upstreams that honor response_format (G1).
+            kwargs["extra_body"] = {"provider": {"require_parameters": True}}
+        resp = client.chat.completions.create(**kwargs)
+        return resp.choices[0].message.content or ""
+
+
+# --------------------------------------------------------------- mock provider ---
+def _mock(schema: type[BaseModel], user: str) -> BaseModel:
+    if schema is not CoachingOutput:
+        return schema.model_construct()
+    try:
+        ctx = DayContext.model_validate_json(user)
+    except Exception:  # noqa: BLE001
+        ctx = None
+    return _mock_from_ctx(ctx)
+
+
+def _categorize(app: str) -> str:
+    a = app.lower()
+    table = [
+        ("Coding", ["code", "ghostt", "ghostty", "term", "vim", "nvim", "jetbrains", "pycharm", "intellij", "node"]),
+        ("Browsing", ["chrome", "chromium", "firefox", "brave", "vivaldi"]),
+        ("Comms", ["slack", "discord", "mail", "thunderbird", "signal", "telegram", "zoom", "meet"]),
+        ("Docs", ["obsidian", "notion", "libre", "writer", "zathura", "okular", "office"]),
+        ("Design", ["figma", "blender", "gimp", "inkscape", "krita"]),
+    ]
+    for name, keys in table:
+        if any(k in a for k in keys):
+            return name
+    return "Other"
+
+
+def _mock_from_ctx(ctx: DayContext | None) -> CoachingOutput:
+    day = ctx.date if ctx else Date.today()
+    if ctx is None or not ctx.apps:
+        return CoachingOutput(
+            narrative=DailyNarrative(
+                date=day,
+                headline="Quiet day",
+                narrative_markdown="No tracked activity for this day yet.",
+                focus_score=0,
+                total_active_minutes=0.0,
+            ),
+            projects=ProjectReconstruction(date=day),
+            automation=AutomationCandidates(date=day),
+        )
+
+    total = ctx.total_active_minutes or sum(a.minutes for a in ctx.apps) or 1.0
+    cats: dict[str, float] = defaultdict(float)
+    for a in ctx.apps:
+        cats[_categorize(a.app)] += a.minutes
+    categories = [
+        CategorySlice(name=n, minutes=round(m, 1), pct=round(100 * m / total, 1))
+        for n, m in sorted(cats.items(), key=lambda kv: -kv[1])
+    ]
+    top = ctx.apps[0]
+    hours = round(total / 60, 1)
+    headline = f"{hours}h active — most time in {top.app}"[:80]
+    narrative = (
+        f"You were active for about **{hours} hours**, led by **{top.app}** "
+        f"({top.minutes:.0f} min)."
+        + (f" Biggest category: {categories[0].name}." if categories else "")
+    )
+    highlights = [f"{a.app}: {a.minutes:.0f} min" for a in ctx.apps[:3]]
+    fragmentation = max(0, len(ctx.timeline) - len(ctx.apps))
+    focus = max(0, min(100, 100 - 6 * fragmentation))
+
+    projects = [
+        Project(
+            project=f"{_categorize(a.app)}: {a.app}",
+            confidence=0.5,
+            minutes=a.minutes,
+            apps=[a.app],
+            tasks=[
+                TaskItem(
+                    task=(a.title_samples[0] if a.title_samples else f"Worked in {a.app}"),
+                    minutes=a.minutes,
+                    evidence_apps=[a.app],
+                    evidence_titles=a.title_samples[:2],
+                )
+            ],
+        )
+        for a in ctx.apps[:3]
+    ]
+
+    candidates: list[AutomationCandidate] = []
+    for a in (x for x in ctx.apps if len(x.title_samples) >= 2):
+        candidates.append(
+            AutomationCandidate(
+                rank=len(candidates) + 1,
+                workflow_name=f"Repeated work in {a.app}",
+                description=f"You moved through {len(a.title_samples)} similar views in {a.app}.",
+                evidence=AutomationEvidence(
+                    apps=[a.app],
+                    observed_sequence=a.title_samples[:3],
+                    occurrences_today=len(a.title_samples),
+                    sample_titles=a.title_samples[:3],
+                ),
+                est_reclaimed_minutes_per_day=round(a.minutes * 0.2, 1),
+                suggested_tool="script / CLI",
+                suggested_script_sketch=f"# automate the repetitive step in {a.app}",
+                effort="medium",
+                confidence=0.4,
+            )
+        )
+        if len(candidates) >= 3:
+            break
+
+    return CoachingOutput(
+        narrative=DailyNarrative(
+            date=day,
+            headline=headline,
+            narrative_markdown=narrative,
+            highlights=highlights,
+            focus_score=focus,
+            total_active_minutes=round(total, 1),
+            categories=categories,
+        ),
+        projects=ProjectReconstruction(date=day, projects=projects),
+        automation=AutomationCandidates(date=day, candidates=candidates),
+    )

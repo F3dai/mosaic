@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(curl:*)",
+      "Bash(jq:*)",
+      "Bash(ss:*)",
+      "Bash(pgrep:*)",
+      "Bash(systemctl --user:*)",
+      "Bash(journalctl --user:*)",
+      "Bash(sqlite3:*)",
+      "Bash(uv:*)",
+      "Bash(npm:*)",
+      "Bash(npx:*)",
+      "Bash(node:*)",
+      "Bash(just:*)",
+      "Bash(playwright:*)",
+      "Bash(npx playwright:*)",
+      "Bash(which:*)",
+      "Bash(command -v:*)",
+      "Bash(pacman -Q:*)",
+      "Bash(pacman -Si:*)",
+      "Bash(pacman -Ss:*)",
+      "Bash(yay -Si:*)",
+      "Bash(yay -Ss:*)",
+      "Bash(ollama list:*)",
+      "Bash(ollama ps:*)",
+      "Bash(ollama show:*)"
+    ],
+    "ask": [
+      "Bash(sudo:*)",
+      "Bash(yay -S:*)",
+      "Bash(pacman -S:*)"
+    ],
+    "deny": [
+      "Bash(rm -rf:*)"
+    ]
+  }
+}
