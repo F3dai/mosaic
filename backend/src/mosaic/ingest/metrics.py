@@ -43,7 +43,7 @@ def define(
     max: float | None = None,
     aw_url: str | None = None,
 ) -> str:
-    aw = AW(aw_url or settings.aw_url)
+    aw = AW(aw_url or settings.aw_url, name="mosaic-cli")
     bid = bucket_id(settings, id)
     aw.create_bucket(bid, "mosaic.metric")
     repo.save_metric_def(settings, id=id, type=type, prompt=prompt, min=min, max=max)
@@ -59,7 +59,7 @@ def log(
     at: str | None = None,
     aw_url: str | None = None,
 ) -> dict:
-    aw = AW(aw_url or settings.aw_url)
+    aw = AW(aw_url or settings.aw_url, name="mosaic-cli")
     defs = {d["id"]: d for d in repo.list_metric_defs(settings)}
     kind = defs.get(id, {}).get("type", "scale")
     coerced = _coerce(value, kind)

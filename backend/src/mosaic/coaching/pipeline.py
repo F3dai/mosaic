@@ -41,7 +41,7 @@ def run(
     settings = settings or get_settings()
     settings.ensure_dirs()
 
-    aw = AW(aw_url or settings.aw_url)
+    aw = AW(aw_url or settings.aw_url, name="mosaic-coach")
     context = build_day_context(aw, settings, day)
 
     denylist = load_denylist(settings.redaction_path)

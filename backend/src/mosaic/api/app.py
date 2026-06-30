@@ -47,7 +47,7 @@ def health() -> dict:
     s = get_settings()
     aw_ok = True
     try:
-        AW(s.aw_url).buckets()
+        AW(s.aw_url, name="mosaic-api").buckets()
     except Exception:  # noqa: BLE001
         aw_ok = False
     return {"aw": "up" if aw_ok else "down", "provider": s.llm_provider, "model": s.active_profile().model}
@@ -56,7 +56,7 @@ def health() -> dict:
 @app.get("/api/timeline")
 def timeline(date: str | None = None) -> dict:
     s = get_settings()
-    ctx = build_day_context(AW(s.aw_url), s, _day(date))
+    ctx = build_day_context(AW(s.aw_url, name="mosaic-api"), s, _day(date))
     blocks = [
         {"start": b.start, "end": b.end, "app": b.app, "title": b.title,
          "minutes": b.minutes, "category": categorize(b.app)}
@@ -68,7 +68,7 @@ def timeline(date: str | None = None) -> dict:
 @app.get("/api/breakdown")
 def breakdown(date: str | None = None, by: str = "category") -> dict:
     s = get_settings()
-    ctx = build_day_context(AW(s.aw_url), s, _day(date))
+    ctx = build_day_context(AW(s.aw_url, name="mosaic-api"), s, _day(date))
     total = ctx.total_active_minutes or sum(a.minutes for a in ctx.apps) or 1.0
     if by == "app":
         items = [{"name": a.app, "minutes": a.minutes, "pct": round(100 * a.minutes / total, 1)} for a in ctx.apps]
@@ -111,7 +111,7 @@ def automation(date: str | None = None) -> dict:
 @app.get("/api/metrics")
 def metrics(date: str | None = None) -> dict:
     s = get_settings()
-    aw = AW(s.aw_url)
+    aw = AW(s.aw_url, name="mosaic-api")
     defs = metric_ingest.list_defs(s)
     recent: list[dict] = []
     for d in defs:
