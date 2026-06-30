@@ -152,6 +152,37 @@ def tasks_data(settings: Settings, days: int = 7) -> dict:
     return {"bars": bars, "tasks": all_tasks}
 
 
+def _to_dt(v) -> datetime:
+    return v if isinstance(v, datetime) else dtparser.isoparse(v)
+
+
+def _coalesce_blocks(blocks: list[dict], gap_min: float = 6.0) -> list[dict]:
+    """Merge consecutive same-category blocks (bridging gaps up to ``gap_min``)
+    into session blocks, so the calendar shows readable sessions rather than every
+    window-focus flicker. The merged block keeps the title of its longest member.
+    """
+    items = sorted(blocks, key=lambda b: _to_dt(b["start"]))
+    out: list[dict] = []
+    for b in items:
+        s, e = _to_dt(b["start"]), _to_dt(b["end"])
+        if out:
+            cur = out[-1]
+            cur_end = _to_dt(cur["end"])
+            same = b["category"] == cur["category"]
+            close = (s - cur_end).total_seconds() / 60.0 <= gap_min
+            if same and close:
+                if e > cur_end:
+                    cur["end"] = b["end"]
+                cur["minutes"] = round(cur["minutes"] + b["minutes"], 1)
+                if b["minutes"] > cur["_lead"]:
+                    cur["title"], cur["app"], cur["_lead"] = b["title"], b["app"], b["minutes"]
+                continue
+        out.append({**b, "_lead": b["minutes"]})
+    for c in out:
+        c.pop("_lead", None)
+    return out
+
+
 def calendar_data(settings: Settings, day: Date) -> dict:
     aw = _aw(settings)
     monday = day - timedelta(days=day.weekday())
@@ -164,6 +195,7 @@ def calendar_data(settings: Settings, day: Date) -> dict:
              "category": _categorize(b.app), "minutes": b.minutes}
             for b in ctx.timeline
         ]
+        blocks = _coalesce_blocks(blocks, gap_min=15.0)
         week.append({"date": str(d), "weekday": d.strftime("%a"), "day": d.day, "blocks": blocks})
     return {"week_start": str(monday), "days": week}
 
