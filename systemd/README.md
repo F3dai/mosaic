@@ -27,7 +27,7 @@ printf '[Desktop Entry]\nType=Application\nHidden=true\n' > ~/.config/autostart/
 
 ## Open the dashboard
 
-After services are running: **http://127.0.0.1:8000**
+After services are running: **http://127.0.0.1:6969**
 
 The built frontend is served directly from the FastAPI backend — no separate dev server needed.
 To pick up UI changes: `cd frontend && npm run build`, then `systemctl --user restart mosaic-backend`.
