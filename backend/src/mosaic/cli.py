@@ -54,16 +54,17 @@ def doctor() -> None:
 # ----------------------------------------------------------------------- seed ---
 @app.command()
 def seed(
-    date: str = typer.Option("today", help="Day to seed"),
+    date: str = typer.Option("today", help="Most recent day to seed"),
+    days: int = typer.Option(1, help="How many days back to seed"),
     url: str = typer.Option(None, help="Target AW url (default: testing store 5666)"),
 ) -> None:
-    """Inject a realistic synthetic day into the testing store."""
+    """Inject realistic synthetic days into the testing store."""
     from .seed import seed as do_seed
 
     s = get_settings()
-    info = do_seed(s, day=_parse_day(date), url=url)
-    typer.echo(f"Seeded {info['window_events']} window + {info['web_events']} web events "
-               f"for {info['day']} into {info['url']}")
+    info = do_seed(s, day=_parse_day(date), days=days, url=url)
+    typer.echo(f"Seeded {info['days']} days ({info['window']} window + {info['web']} web events) "
+               f"through {info['through']} into {info['url']}")
 
 
 # --------------------------------------------------------------------- metric ---

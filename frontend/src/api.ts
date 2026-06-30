@@ -10,18 +10,21 @@ export type Category =
   | "Other";
 
 const CATEGORY_COLORS: Record<string, string> = {
-  Coding: "#4C5BD4",
-  Browsing: "#2BA39B",
-  Comms: "#D99A2B",
-  Docs: "#8B5CF6",
-  Design: "#C2557A",
+  Coding: "#F5A623",
+  Comms: "#8B7CF6",
+  Browsing: "#4FB7F0",
+  Docs: "#A78BFA",
+  Design: "#F0656A",
   Other: "#9AA0AA",
 };
 
-// Backend narrative categories use display names; map them onto the palette too.
+// Backend narrative categories sometimes use display names; map onto the palette.
 const DISPLAY_ALIASES: Record<string, string> = {
+  "Software Development": "Coding",
   Development: "Coding",
+  "Research & Documentation": "Docs",
   "Research & Browsing": "Browsing",
+  "Communication & Meetings": "Comms",
   Communication: "Comms",
   Documentation: "Docs",
 };
@@ -33,6 +36,33 @@ export function categoryColor(name: string): string {
   return CATEGORY_COLORS.Other;
 }
 
+// Light tint of a category color (for calendar block backgrounds).
+export function categoryTint(name: string, alpha = 0.18): string {
+  const hex = categoryColor(name).replace("#", "");
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// Darker shade of a category color (for calendar block text).
+export function categoryShade(name: string, factor = 0.62): string {
+  const hex = categoryColor(name).replace("#", "");
+  const r = Math.round(parseInt(hex.slice(0, 2), 16) * factor);
+  const g = Math.round(parseInt(hex.slice(2, 4), 16) * factor);
+  const b = Math.round(parseInt(hex.slice(4, 6), 16) * factor);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+// Format minutes as Xh / X.Xh when >= 60, else Xm.
+export function fmtDuration(minutes: number): string {
+  if (minutes >= 60) {
+    const hours = minutes / 60;
+    return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
+  }
+  return `${Math.round(minutes)}m`;
+}
+
 // ---- Response interfaces ---------------------------------------------------
 
 export interface Health {
@@ -41,100 +71,115 @@ export interface Health {
   model: string;
 }
 
-export interface TimelineBlock {
-  start: string;
-  end: string;
-  app: string;
+export interface Goals {
+  total_hours: number;
+  today_hours: number;
+  target_hours: number;
+  pct: number;
+}
+
+export interface FeedCategory {
+  name: string;
+  minutes: number;
+  hours: number;
+  pct: number;
+}
+
+export interface FeedStat {
+  label: string;
+  hours: number;
+}
+
+export interface FeedTask {
   title: string;
+  project: string;
+  category: string;
   minutes: number;
-  category: Category;
 }
 
-export interface Timeline {
-  date: string;
-  total_minutes: number;
-  blocks: TimelineBlock[];
-}
-
-export interface BreakdownItem {
-  name: string;
-  minutes: number;
-  pct: number;
-}
-
-export interface Breakdown {
-  date: string;
-  total_minutes: number;
-  by: "category" | "app";
-  items: BreakdownItem[];
-}
-
-export interface NarrativeCategory {
-  name: string;
-  minutes: number;
-  pct: number;
-}
-
-export interface Narrative {
-  date: string;
-  horizon: string;
+export interface FeedNarrative {
   headline: string;
   narrative_markdown: string;
   highlights: string[];
   focus_score: number;
-  total_active_minutes: number;
-  categories: NarrativeCategory[];
-  edited_by_user: boolean;
 }
 
-export interface ProjectTask {
-  task: string;
+export interface Feed {
+  date: string;
+  total_minutes: number;
+  categories: FeedCategory[];
+  stats: FeedStat[];
+  tasks: FeedTask[];
+  narrative: FeedNarrative | null;
+}
+
+export interface CalendarBlock {
+  start: string;
+  end: string;
+  title: string;
+  app: string;
+  category: string;
   minutes: number;
-  evidence_apps: string[];
-  evidence_titles: string[];
 }
 
-export interface Project {
+export interface CalendarDay {
+  date: string;
+  weekday: string;
+  day: number;
+  blocks: CalendarBlock[];
+}
+
+export interface Calendar {
+  week_start: string;
+  days: CalendarDay[];
+}
+
+export interface DaySegment {
+  category: string;
+  minutes: number;
+}
+
+export interface DayBar {
+  date: string;
+  weekday: string;
+  total_minutes: number;
+  segments: DaySegment[];
+}
+
+export interface TaskRow {
+  title: string;
   project: string;
-  confidence: number;
+  category: string;
   minutes: number;
-  apps: string[];
-  tasks: ProjectTask[];
-}
-
-export interface Projects {
   date: string;
-  projects: Project[];
-  unassigned_minutes: number;
 }
 
-export interface Summary {
-  narrative: Narrative;
-  projects: Projects;
+export interface Tasks {
+  bars: DayBar[];
+  tasks: TaskRow[];
 }
 
-export interface AutomationEvidence {
-  apps: string[];
-  observed_sequence: string[];
-  occurrences_today: number;
-  sample_titles: string[];
+export interface CategoryTotal {
+  name: string;
+  minutes: number;
+  hours: number;
+  pct: number;
 }
 
-export interface AutomationCandidate {
-  rank: number;
-  workflow_name: string;
-  description: string;
-  evidence: AutomationEvidence;
-  est_reclaimed_minutes_per_day: number;
-  suggested_tool: string;
-  suggested_script_sketch: string;
-  effort: "low" | "medium" | "high";
-  confidence: number;
+export interface Stats {
+  days: DayBar[];
+  avg_per_workday_hours: number;
+  total_hours: number;
+  category_totals: CategoryTotal[];
 }
 
-export interface Automation {
+export interface HeatmapDay {
   date: string;
-  candidates: AutomationCandidate[];
+  minutes: number;
+}
+
+export interface Heatmap {
+  days: HeatmapDay[];
 }
 
 export interface CoachRunResult {
@@ -163,32 +208,20 @@ async function getJSON<T>(url: string): Promise<T> {
 
 export const api = {
   health: () => getJSON<Health>("/api/health"),
-  timeline: (date: string) =>
-    getJSON<Timeline>(`/api/timeline?date=${encodeURIComponent(date)}`),
-  breakdown: (date: string, by: "category" | "app" = "category") =>
-    getJSON<Breakdown>(
-      `/api/breakdown?date=${encodeURIComponent(date)}&by=${by}`
-    ),
-  summary: (date: string) =>
-    getJSON<Summary>(`/api/summary?date=${encodeURIComponent(date)}`),
-  automation: (date: string) =>
-    getJSON<Automation>(`/api/automation?date=${encodeURIComponent(date)}`),
+  goals: () => getJSON<Goals>("/api/goals"),
+  feed: (date: string) =>
+    getJSON<Feed>(`/api/feed?date=${encodeURIComponent(date)}`),
+  calendar: (date: string) =>
+    getJSON<Calendar>(`/api/calendar?date=${encodeURIComponent(date)}`),
+  tasks: (days = 7) => getJSON<Tasks>(`/api/tasks?days=${days}`),
+  stats: (days = 7) => getJSON<Stats>(`/api/stats?days=${days}`),
+  heatmap: (days = 182) => getJSON<Heatmap>(`/api/heatmap?days=${days}`),
 
-  async putSummary(date: string, narrative: Narrative): Promise<Narrative> {
-    const res = await fetch(`/api/summary?date=${encodeURIComponent(date)}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(narrative),
-    });
-    if (!res.ok) throw new Error(`Save failed (${res.status})`);
-    return (await res.json()) as Narrative;
-  },
-
-  async runCoach(date: string, provider?: string): Promise<CoachRunResult> {
+  async runCoach(date: string): Promise<CoachRunResult> {
     const res = await fetch(`/api/coach/run`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(provider ? { date, provider } : { date }),
+      body: JSON.stringify({ date }),
     });
     if (!res.ok) throw new Error(`Coach run failed (${res.status})`);
     return (await res.json()) as CoachRunResult;

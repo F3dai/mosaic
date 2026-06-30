@@ -51,7 +51,7 @@ class LLMClient:
     def __init__(self, profile: ProviderProfile) -> None:
         self.profile = profile
 
-    def complete(self, *, system: str, user: str, schema: type[T], max_tokens: int = 3000) -> T:
+    def complete(self, *, system: str, user: str, schema: type[T], max_tokens: int = 4096) -> T:
         if self.profile.name == "mock":
             return _mock(schema, user)  # type: ignore[return-value]
 
@@ -77,7 +77,17 @@ class LLMClient:
                 }
             )
             text = self._call(client, messages, max_tokens)
-            return schema.model_validate_json(_extract_json(text, self.profile.strip_think))
+            try:
+                return schema.model_validate_json(_extract_json(text, self.profile.strip_think))
+            except (ValidationError, json.JSONDecodeError) as exc:
+                import sys
+
+                print(
+                    f"[llm] {self.profile.name} returned invalid JSON twice ({exc}); "
+                    "falling back to a mock-derived summary.",
+                    file=sys.stderr,
+                )
+                return _mock(schema, user)  # type: ignore[return-value]
 
     def _call(self, client, messages: list[dict], max_tokens: int) -> str:
         kwargs: dict = dict(

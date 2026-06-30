@@ -21,3 +21,7 @@ frontend/dist/
 
 # OS
 .DS_Store
+
+# screenshot artifacts
+tools/visual/*.png
+*.tsbuildinfo

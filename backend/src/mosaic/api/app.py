@@ -23,6 +23,7 @@ from ..coaching.schemas import DailyNarrative
 from ..config import get_settings
 from ..ingest import metrics as metric_ingest
 from ..store import repo
+from . import aggregates
 
 
 def _day(value: str | None) -> Date:
@@ -141,6 +142,36 @@ def log_metric(metric_id: str, body: MetricLog) -> dict:
 class CoachRun(BaseModel):
     date: str | None = None
     provider: str | None = None
+
+
+@app.get("/api/feed")
+def feed(date: str | None = None) -> dict:
+    return aggregates.feed_data(get_settings(), _day(date))
+
+
+@app.get("/api/stats")
+def stats(days: int = 7) -> dict:
+    return aggregates.stats_data(get_settings(), days)
+
+
+@app.get("/api/heatmap")
+def heatmap(days: int = 182) -> dict:
+    return aggregates.heatmap_data(get_settings(), days)
+
+
+@app.get("/api/tasks")
+def tasks(days: int = 7) -> dict:
+    return aggregates.tasks_data(get_settings(), days)
+
+
+@app.get("/api/calendar")
+def calendar(date: str | None = None) -> dict:
+    return aggregates.calendar_data(get_settings(), _day(date))
+
+
+@app.get("/api/goals")
+def goals() -> dict:
+    return aggregates.goals_data(get_settings())
 
 
 @app.post("/api/coach/run")
