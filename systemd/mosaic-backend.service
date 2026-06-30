@@ -1,0 +1,14 @@
+[Unit]
+Description=Mosaic backend (FastAPI on 127.0.0.1:8000)
+After=network-online.target mosaic-aw-server.service
+Wants=mosaic-aw-server.service
+
+[Service]
+WorkingDirectory=%h/Projects/mosaic/backend
+ExecStart=%h/.local/bin/uv run mosaic serve --host 127.0.0.1 --port 8000
+EnvironmentFile=-%h/.config/mosaic/mosaic.env
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

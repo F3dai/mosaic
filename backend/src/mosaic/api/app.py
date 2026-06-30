@@ -10,10 +10,13 @@ from __future__ import annotations
 
 from datetime import date as Date
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from dateutil import parser as dtparser
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from ..aw.client import AW
@@ -189,3 +192,21 @@ def coach_run(body: CoachRun) -> dict:
         "latency_ms": result.latency_ms,
         "headline": out.narrative.headline if out else None,
     }
+
+
+# ---------------------------------------------------------------------------
+# SPA static file serving — mount the built frontend/dist/ directory.
+# All non-/api/* requests fall through to index.html so the React router works.
+# Only active when frontend/dist exists (i.e. after `npm run build`).
+# ---------------------------------------------------------------------------
+
+_DIST = Path(__file__).parents[4] / "frontend" / "dist"
+
+if _DIST.exists():
+    _ASSETS = _DIST / "assets"
+    if _ASSETS.exists():
+        app.mount("/assets", StaticFiles(directory=_ASSETS), name="assets")
+
+    @app.get("/{_full_path:path}", include_in_schema=False)
+    def _spa(_full_path: str) -> FileResponse:
+        return FileResponse(_DIST / "index.html")
