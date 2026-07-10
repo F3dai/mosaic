@@ -162,14 +162,19 @@ def coach_run(
 ) -> None:
     """Pull a day, redact, run the LLM, and persist summary + projects + automation."""
     from .coaching import pipeline
+    from .coaching.llm import LLMError
 
     s = get_settings()
     day = _parse_day(date)
 
-    if horizon == "week":
-        result = pipeline.run_week(day, s, provider=provider)
-    else:
-        result = pipeline.run(day, s, provider=provider, aw_url=aw_url, dry_run=dry_run)
+    try:
+        if horizon == "week":
+            result = pipeline.run_week(day, s, provider=provider)
+        else:
+            result = pipeline.run(day, s, provider=provider, aw_url=aw_url, dry_run=dry_run)
+    except LLMError as exc:
+        typer.echo(f"[error] LLM provider failed — nothing persisted: {exc}", err=True)
+        raise typer.Exit(1) from exc
 
     if dry_run and horizon != "week":
         typer.echo(result.context.model_dump_json(indent=2))
@@ -289,7 +294,7 @@ def capture(
 
 # ---------------------------------------------------------------------- serve ---
 @app.command()
-def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
+def serve(host: str = "127.0.0.1", port: int = 6969) -> None:
     """Run the FastAPI backend."""
     import uvicorn
 

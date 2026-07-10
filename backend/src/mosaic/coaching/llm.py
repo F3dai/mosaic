@@ -38,6 +38,14 @@ T = TypeVar("T", bound=BaseModel)
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 
+class LLMError(RuntimeError):
+    """Raised when the configured provider fails to produce valid output.
+
+    Callers must treat this as a hard failure — nothing mock-derived is ever
+    persisted under a real provider's name.
+    """
+
+
 def _extract_json(text: str, strip_think: bool) -> str:
     if strip_think:
         text = _THINK.sub("", text)
@@ -87,14 +95,9 @@ class LLMClient:
             try:
                 return schema.model_validate_json(_extract_json(text, self.profile.strip_think))
             except (ValidationError, json.JSONDecodeError) as exc:
-                import sys
-
-                print(
-                    f"[llm] {self.profile.name} returned invalid JSON twice ({exc}); "
-                    "falling back to a mock-derived summary.",
-                    file=sys.stderr,
-                )
-                return _mock(schema, user)  # type: ignore[return-value]
+                raise LLMError(
+                    f"{self.profile.name} returned invalid JSON twice: {exc}"
+                ) from exc
 
     def complete_text(self, *, system: str, user: str, max_tokens: int = 8192) -> str:
         """Free-form text completion (no schema) — used by the automation script builder."""
@@ -123,10 +126,7 @@ class LLMClient:
         try:
             text = self._call_claude_code(system, user)
         except RuntimeError as exc:
-            import sys
-
-            print(f"[llm] claude_code failed ({exc}); falling back to mock.", file=sys.stderr)
-            return _mock(schema, user)  # type: ignore[return-value]
+            raise LLMError(f"claude_code failed: {exc}") from exc
 
         try:
             return schema.model_validate_json(_extract_json(text, False))
@@ -140,14 +140,9 @@ class LLMClient:
                 text = self._call_claude_code(system, repair)
                 return schema.model_validate_json(_extract_json(text, False))
             except (RuntimeError, ValidationError, json.JSONDecodeError) as exc:
-                import sys
-
-                print(
-                    f"[llm] claude_code returned invalid output twice ({exc}); "
-                    "falling back to a mock-derived summary.",
-                    file=sys.stderr,
-                )
-                return _mock(schema, user)  # type: ignore[return-value]
+                raise LLMError(
+                    f"claude_code returned invalid output twice: {exc}"
+                ) from exc
 
     def _call_claude_code(self, system: str, prompt: str) -> str:
         """Invoke `claude -p` and return the result text from its JSON envelope."""

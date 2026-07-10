@@ -258,43 +258,51 @@ def goals() -> dict:
 @app.get("/api/screenshots")
 def screenshots(date: str | None = None) -> dict:
     """Return screenshot events for a given day, newest first."""
+    import httpx
+
     s = get_settings()
-    day = _day(date)
+    try:
+        day = _day(date)
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(422, f"Invalid date '{date}'.") from exc
     bucket = f"mosaic-screen_{s.hostname}"
     start = datetime.combine(day, datetime.min.time()).astimezone()
     end = start + timedelta(days=1)
-    items: list[dict] = []
     try:
-        import httpx
         r = httpx.get(
             f"{s.aw_url}/api/0/buckets/{bucket}/events",
             params={"start": start.isoformat(), "end": end.isoformat(), "limit": -1},
             timeout=3,
         )
-        if r.status_code == 200:
-            for ev in r.json():
-                data = ev.get("data", {})
-                image_path = data.get("image_path")
-                if not image_path:
-                    continue
-                # image_path may store UTC date; resolve to whichever file actually exists
-                stored = s.screenshots_dir / image_path
-                if not stored.exists():
-                    # try local-date equivalent (file moved from UTC dir)
-                    _, filename_part = image_path.split("/", 1)
-                    local_path = str(day) + "/" + filename_part
-                    if (s.screenshots_dir / local_path).exists():
-                        image_path = local_path
-                    else:
-                        continue  # file gone, skip
-                items.append({
-                    "timestamp": ev["timestamp"],
-                    "image_url": f"/api/screenshots/image/{image_path}",
-                    "text_preview": data.get("text", "")[:200],
-                    "chars": data.get("chars", 0),
-                })
-    except Exception:
-        pass
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, f"ActivityWatch unreachable: {exc}") from exc
+    if r.status_code == 404:
+        # bucket doesn't exist yet — no captures on this machine, not an error
+        return {"date": str(day), "screenshots": []}
+    if r.status_code != 200:
+        raise HTTPException(502, f"ActivityWatch returned HTTP {r.status_code} for {bucket}.")
+    items: list[dict] = []
+    for ev in r.json():
+        data = ev.get("data", {})
+        image_path = data.get("image_path")
+        if not image_path or "/" not in image_path:
+            continue
+        # image_path may store UTC date; resolve to whichever file actually exists
+        stored = s.screenshots_dir / image_path
+        if not stored.exists():
+            # try local-date equivalent (file moved from UTC dir)
+            _, filename_part = image_path.split("/", 1)
+            local_path = str(day) + "/" + filename_part
+            if (s.screenshots_dir / local_path).exists():
+                image_path = local_path
+            else:
+                continue  # file gone, skip
+        items.append({
+            "timestamp": ev["timestamp"],
+            "image_url": f"/api/screenshots/image/{image_path}",
+            "text_preview": data.get("text", "")[:200],
+            "chars": data.get("chars", 0),
+        })
     return {"date": str(day), "screenshots": items}
 
 
@@ -302,7 +310,16 @@ def screenshots(date: str | None = None) -> dict:
 def screenshot_image(date: str, filename: str) -> FileResponse:
     """Serve a saved screenshot JPEG."""
     s = get_settings()
+    # Path segments must be a plain ISO date + a bare filename — no traversal.
+    if any(seg in part for part in (date, filename) for seg in ("..", "/", "\\")):
+        raise HTTPException(404, "Screenshot not found")
+    try:
+        Date.fromisoformat(date)
+    except ValueError:
+        raise HTTPException(404, "Screenshot not found") from None
     path = s.screenshots_dir / date / filename
+    if not path.resolve().is_relative_to(s.screenshots_dir.resolve()):
+        raise HTTPException(404, "Screenshot not found")
     if not path.exists() or not path.is_file():
         raise HTTPException(404, "Screenshot not found")
     return FileResponse(path, media_type="image/jpeg")
@@ -311,9 +328,13 @@ def screenshot_image(date: str, filename: str) -> FileResponse:
 @app.post("/api/coach/run")
 def coach_run(body: CoachRun) -> dict:
     from ..coaching import pipeline
+    from ..coaching.llm import LLMError
 
     s = get_settings()
-    result = pipeline.run(_day(body.date), s, provider=body.provider)
+    try:
+        result = pipeline.run(_day(body.date), s, provider=body.provider)
+    except LLMError as exc:
+        raise HTTPException(502, f"LLM provider failed: {exc}") from exc
     out = result.output
     return {
         "status": "done",
