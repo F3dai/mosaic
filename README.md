@@ -44,55 +44,60 @@ custom metrics (mosaic metric)  ─┘            ▼
 
 ## Setup
 
-### Common (both platforms)
+### Quick start
+
+Install the prerequisites, then run one command:
 
 ```bash
-# Toolchain: uv (Python 3.12) + Node
-curl -LsSf https://astral.sh/uv/install.sh | sh    # if uv isn't installed
-
+# Prerequisites: uv (Python 3.12), Node 20+, ActivityWatch, tesseract, and the
+# `claude` CLI if you'll use the Claude subscription. Install commands below.
 git clone <this repo> ~/Projects/mosaic
-cd ~/Projects/mosaic/backend  && uv sync
-cd ~/Projects/mosaic/frontend && npm install && npm run build
-
-# Config
-mkdir -p ~/.config/mosaic
-touch ~/.config/mosaic/mosaic.env                  # see "LLM provider config" below
-cp ~/Projects/mosaic/config/redaction.toml.example ~/.config/mosaic/redaction.toml
+cd ~/Projects/mosaic
+make install
 ```
 
-> **Redaction is DISABLED if `~/.config/mosaic/redaction.toml` is absent** — Mosaic
-> warns and sends unfiltered app names/titles/domains to the model. Copy the example
-> file (above) to enable it.
+`make install` is idempotent and does everything: installs backend + frontend
+dependencies, builds the dashboard, scaffolds `~/.config/mosaic` (`config.toml`,
+`redaction.toml`, `mosaic.env`), asks which LLM provider to use, signs you into your
+Claude subscription (`claude auth login`) if you pick `claude_code`, installs and
+starts the background services, and finishes with a `mosaic doctor` health check.
+Open **http://127.0.0.1:6969** when it's done. Re-run it any time — it never
+overwrites existing config, and `mosaic doctor` tells you what's still missing.
 
-### Linux (Arch)
+Install the prerequisites it can't install for you (system packages need your
+package manager):
 
 ```bash
-sudo pacman -S activitywatch grim tesseract tesseract-data-eng
-yay -S aw-awatcher            # Wayland window+AFK watcher
+# uv (both platforms)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Linux (Arch)
+sudo pacman -S nodejs npm activitywatch grim tesseract tesseract-data-eng
+yay -S aw-awatcher                       # Wayland window+AFK watcher
+
+# macOS
+brew install node tesseract
+brew install --cask activitywatch        # bundles aw-server + window/AFK watchers
 ```
 
-Then install the systemd user units (backend, watchers, screen capture, and the
-coach/nudge/weekly timers) — see [`systemd/README.md`](systemd/README.md). It also
-covers masking `aw-qt` so it doesn't fight the services.
+### Platform notes
 
-### macOS
+- **Linux**: `make install` installs and starts the Mosaic systemd user units. The
+  ActivityWatch units (`aw-server`, `awatcher`) are machine-specific — see
+  [`systemd/README.md`](systemd/README.md), which also covers masking `aw-qt`.
+- **macOS**: start ActivityWatch.app once (add it to Login Items). `make install`
+  can't auto-install the LaunchAgents (they need your username) — see
+  [`launchd/README.md`](launchd/README.md). Screen capture needs the **Screen
+  Recording** permission (System Settings → Privacy & Security).
 
-```bash
-brew install --cask activitywatch   # bundles aw-server + window/AFK watchers
-brew install tesseract              # OCR for screen capture
-```
-
-Start ActivityWatch.app once (add it to Login Items), then install the LaunchAgents —
-see [`launchd/README.md`](launchd/README.md). Note: screen capture needs the macOS
-**Screen Recording** permission (System Settings → Privacy & Security → Screen
-Recording) for the process that hosts it; without it captures are skipped with a
-warning.
+Prefer to do it by hand? `cd backend && uv sync`, `cd frontend && npm install &&
+npm run build`, `uv run mosaic init`, then the platform units above.
 
 ### LLM provider config (`~/.config/mosaic/mosaic.env`)
 
-Settings are env vars with the `MOSAIC_` prefix; `mosaic.env` also carries
-non-prefixed secrets. `MOSAIC_LLM_PROVIDER` selects one of four profiles
-(default: `openrouter`):
+`mosaic init` writes this for you. Settings are env vars with the `MOSAIC_`
+prefix; `mosaic.env` also carries non-prefixed secrets. `MOSAIC_LLM_PROVIDER`
+selects one of four profiles (default: `claude_code`):
 
 | Provider | What it uses | Needs |
 |---|---|---|

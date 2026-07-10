@@ -166,8 +166,9 @@ class Settings(BaseSettings):
     aw_testing_url: str = "http://127.0.0.1:5666"
     hostname: str = socket.gethostname()
 
-    # Coaching LLM
-    llm_provider: str = "openrouter"
+    # Coaching LLM — default to claude_code (Claude subscription, no API key)
+    # so a fresh install works after `claude auth login`, with nothing to configure.
+    llm_provider: str = "claude_code"
     llm_model: str | None = None  # overrides the active profile's model when set
 
     # Storage

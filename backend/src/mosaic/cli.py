@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 from datetime import date as Date
 from datetime import timedelta
+from pathlib import Path
 
 import typer
 
@@ -21,29 +23,145 @@ app.add_typer(plan_app, name="plan")
 app.add_typer(automate_app, name="automate")
 
 
+def _repo_config_dir() -> Path:
+    """The repo's config/ dir with the .example templates (dev/editable install)."""
+    return Path(__file__).resolve().parents[3] / "config"
+
+
+# ----------------------------------------------------------------------- init ---
+@app.command()
+def init(
+    provider: str = typer.Option(
+        "", help="LLM provider: claude_code|openrouter|ollama|mock (prompts if omitted)"
+    ),
+    force: bool = typer.Option(False, "--force", help="Overwrite existing config files"),
+) -> None:
+    """Scaffold ~/.config/mosaic (config.toml, redaction.toml, mosaic.env). Safe to re-run."""
+    import shutil
+
+    from .config import CONFIG_DIR, CONFIG_FILE, ENV_FILE
+
+    s = get_settings()
+
+    choices = {"1": "claude_code", "2": "openrouter", "3": "ollama", "4": "mock"}
+    if not provider:
+        typer.echo("Which LLM provider should the coach use?")
+        typer.echo("  1) claude_code — your Claude subscription (recommended, no API key)")
+        typer.echo("  2) openrouter  — cloud API (needs OPENROUTER_API_KEY)")
+        typer.echo("  3) ollama      — local models on this machine")
+        typer.echo("  4) mock        — offline, no LLM (for trying it out)")
+        provider = choices.get(typer.prompt("Choose [1-4]", default="1").strip(), "claude_code")
+    typer.echo(f"\nProvider: {provider}\n")
+
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    examples = _repo_config_dir()
+
+    def place(example_name: str, dest: Path) -> None:
+        if dest.exists() and not force:
+            typer.echo(f"  keep   {dest}  (already exists)")
+            return
+        src = examples / example_name
+        if src.exists():
+            shutil.copy(src, dest)
+            typer.echo(f"  write  {dest}")
+        else:
+            typer.echo(f"  skip   {dest}  (no template at {src})")
+
+    place("config.toml.example", CONFIG_FILE)
+    place("redaction.toml.example", s.redaction_path)
+
+    if ENV_FILE.exists() and not force:
+        typer.echo(f"  keep   {ENV_FILE}  (already exists)")
+    else:
+        body = [
+            "# Mosaic environment — loaded by the backend and coach.",
+            f"MOSAIC_LLM_PROVIDER={provider}",
+        ]
+        if provider == "openrouter":
+            body += ["", "# Paste your OpenRouter key (keep this file private, chmod 600):",
+                     "OPENROUTER_API_KEY="]
+        ENV_FILE.write_text("\n".join(body) + "\n")
+        ENV_FILE.chmod(0o600)
+        typer.echo(f"  write  {ENV_FILE}")
+
+    s.ensure_dirs()
+    typer.echo("\nConfig ready. Run `mosaic doctor` to verify, or open http://127.0.0.1:6969")
+    if provider == "claude_code":
+        typer.echo("Sign in once with:  claude auth login")
+    elif provider == "openrouter":
+        typer.echo(f"Add your API key to: {ENV_FILE}")
+
+
 # --------------------------------------------------------------------- doctor ---
 @app.command()
 def doctor() -> None:
-    """Health checklist of the local pipeline."""
+    """Health checklist of the local setup."""
     import httpx
 
-    s = get_settings()
-    typer.echo("Mosaic doctor")
-    typer.echo(f"  hostname:     {s.hostname}")
-    typer.echo(f"  llm provider: {s.llm_provider} (model {s.active_profile().model})")
+    from .config import CONFIG_FILE, ENV_FILE
 
-    def check(label: str, url: str) -> None:
+    s = get_settings()
+    ok = "\033[32m✓\033[0m"
+    bad = "\033[31m✗\033[0m"
+    warn = "\033[33m•\033[0m"
+
+    typer.echo("Mosaic doctor")
+    typer.echo(f"  host {s.hostname} · provider {s.llm_provider} (model {s.active_profile().model})\n")
+
+    # --- config files ---
+    for label, path in [("config.toml", CONFIG_FILE), ("mosaic.env", ENV_FILE),
+                        ("redaction.toml", s.redaction_path)]:
+        mark = ok if path.exists() else warn
+        note = "" if path.exists() else "  (run `mosaic init`)"
+        typer.echo(f"  {mark} {label}{note}")
+    active = s.redaction_path.exists()
+    typer.echo(f"  {ok if active else warn} redaction {'active' if active else 'OFF — activity is unfiltered'}")
+
+    # --- services / reachability ---
+    def http(label: str, url: str, want_json: bool = False):
         try:
             r = httpx.get(url, timeout=2.0)
-            typer.echo(f"  [ok]   {label}: HTTP {r.status_code}")
+            typer.echo(f"  {ok} {label} (HTTP {r.status_code})")
+            return r.json() if want_json else True
         except Exception as exc:  # noqa: BLE001
-            typer.echo(f"  [down] {label}: {exc}")
+            typer.echo(f"  {bad} {label}: {exc}")
+            return None
 
-    check("activitywatch (5600)", f"{s.aw_url}/api/0/info")
-    check("ollama (11434)", "http://127.0.0.1:11434/api/tags")
-    key = s.active_profile().resolved_key()
-    state = "set" if key not in ("MISSING_KEY", "not-needed") else "NOT set"
-    typer.echo(f"  OPENROUTER_API_KEY: {state}")
+    info = http("ActivityWatch :5600", f"{s.aw_url}/api/0/info")
+    buckets = http("  buckets", f"{s.aw_url}/api/0/buckets/", want_json=True) if info else None
+    if buckets is not None:
+        have = [b for b in buckets if "watcher-window" in b or "watcher-afk" in b]
+        mark = ok if have else warn
+        typer.echo(f"  {mark} window/afk buckets: {len(have)} found"
+                   f"{'' if have else '  (is the watcher running?)'}")
+
+    # --- provider readiness ---
+    if s.llm_provider == "openrouter":
+        key = s.active_profile().resolved_key()
+        good = key not in ("MISSING_KEY", "not-needed")
+        typer.echo(f"  {ok if good else bad} OPENROUTER_API_KEY {'set' if good else 'NOT set'}")
+    elif s.llm_provider == "ollama":
+        http("ollama :11434", "http://127.0.0.1:11434/api/tags")
+    elif s.llm_provider == "claude_code":
+        try:
+            import json as _json
+            import subprocess
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+            out = subprocess.run(["claude", "auth", "status"], capture_output=True,
+                                 text=True, timeout=10, env=env)
+            logged_in = out.returncode == 0 and _json.loads(out.stdout or "{}").get("loggedIn")
+            typer.echo(f"  {ok if logged_in else bad} claude subscription "
+                       f"{'signed in' if logged_in else 'NOT signed in — run `claude auth login`'}")
+        except FileNotFoundError:
+            typer.echo(f"  {bad} claude CLI not found — install Claude Code")
+        except Exception as exc:  # noqa: BLE001
+            typer.echo(f"  {warn} claude auth status unavailable: {exc}")
+
+    # --- frontend build ---
+    dist = Path(__file__).resolve().parents[3] / "frontend" / "dist" / "index.html"
+    typer.echo(f"  {ok if dist.exists() else warn} frontend build"
+               f"{'' if dist.exists() else '  (run `npm run build` in frontend/)'}")
 
 
 # ----------------------------------------------------------------------- seed ---
