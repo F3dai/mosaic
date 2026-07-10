@@ -1,32 +1,55 @@
 import { cn } from "@/lib/utils";
-import { Card as SCard, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card as SCard, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/* Panel — consistent section card used by all views */
+/* Panel — consistent section card used by all views.
+ *
+ * The header is a plain flex row (title left, action right) — we deliberately
+ * do NOT use shadcn's CardHeader here, whose CSS-grid slot layout drops a
+ * plain action <div> onto its own row.
+ *
+ * `fill` makes the card stretch to its parent's height with the body scrolling,
+ * so it fills a resizable dashboard grid cell instead of leaving a gap. */
 export function Panel({
   title,
   action,
   noPad,
+  fill,
   className,
   children,
 }: {
   title?: React.ReactNode;
   action?: React.ReactNode;
   noPad?: boolean;
+  fill?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <SCard className={cn("rounded-md border-border shadow-none bg-card", className)}>
-      {title && (
-        <CardHeader className="px-3 pt-2.5 pb-0 flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            {title}
-          </CardTitle>
-          {action && <div className="ml-auto">{action}</div>}
-        </CardHeader>
+    <SCard
+      className={cn(
+        "rounded-md border-border shadow-none bg-card",
+        fill && "h-full",
+        className,
       )}
-      <CardContent className={cn(noPad ? "p-0" : "px-3 py-2.5", title ? "pt-2" : "")}>{children}</CardContent>
+    >
+      {title && (
+        <div className="flex items-center justify-between gap-2 px-3 pt-2.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            {title}
+          </div>
+          {action && <div className="shrink-0">{action}</div>}
+        </div>
+      )}
+      <CardContent
+        className={cn(
+          noPad ? "p-0" : "px-3 py-2.5",
+          title ? "pt-2" : "",
+          fill && "min-h-0 flex-1 overflow-auto",
+        )}
+      >
+        {children}
+      </CardContent>
     </SCard>
   );
 }

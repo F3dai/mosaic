@@ -1,10 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
+import { type Layout } from "react-grid-layout";
 import { api, categoryColor, fmtDuration } from "../api";
 import { Dot, Empty, Panel, PanelSkeleton } from "./shared";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import DayBarChart from "./DayBarChart";
+import DashboardGrid from "./DashboardGrid";
+
+const TASKS_LAYOUT: Layout[] = [
+  { i: "bars", x: 0, y: 0, w: 4, h: 26, minW: 2, minH: 10 },
+  { i: "table", x: 4, y: 0, w: 8, h: 60, minW: 3, minH: 12 },
+];
 
 function fmtShortDate(iso: string): string {
   return new Date(iso + "T00:00:00").toLocaleDateString("en-US", {
@@ -40,18 +47,26 @@ export default function TasksView() {
       {isError && <Panel><Empty>Could not load tasks.</Empty></Panel>}
 
       {data && (
-        <div className="grid grid-cols-[1fr_2fr] gap-2.5 items-start">
-          {/* Bar chart panel */}
-          <Panel title="Last 7 days">
-            {data.bars.length === 0 ? (
-              <Empty>No activity yet.</Empty>
-            ) : (
-              <DayBarChart bars={data.bars} height={190} />
-            )}
-          </Panel>
-
-          {/* Task table panel */}
-          <Panel title="Recorded tasks" noPad>
+        <DashboardGrid
+          storageKey="mosaic.tasks.layout.v1"
+          defaultLayout={TASKS_LAYOUT}
+          panels={[
+            {
+              id: "bars",
+              node: (
+                <Panel title="Last 7 days" fill>
+                  {data.bars.length === 0 ? (
+                    <Empty>No activity yet.</Empty>
+                  ) : (
+                    <DayBarChart bars={data.bars} height={190} />
+                  )}
+                </Panel>
+              ),
+            },
+            {
+              id: "table",
+              node: (
+          <Panel title="Recorded tasks" fill noPad>
             {rows.length === 0 ? (
               <div className="px-3 py-2.5">
                 <Empty>No tasks recorded.</Empty>
@@ -101,7 +116,10 @@ export default function TasksView() {
               </Table>
             )}
           </Panel>
-        </div>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   );

@@ -1,21 +1,17 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import RGL, { WidthProvider, type Layout } from "react-grid-layout";
+import { type Layout } from "react-grid-layout";
 import { api, categoryColor, fmtDuration, NotFoundError, type Feed, type Screenshot } from "../api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dot, Empty, Panel, PanelSkeleton } from "./shared";
+import DashboardGrid from "./DashboardGrid";
 import {
   Loader2, Play, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, Clock,
   Target, ArrowRight, CheckCircle2, XCircle, MinusCircle, HelpCircle, CalendarRange,
-  GripVertical, RotateCcw,
 } from "lucide-react";
-import "react-grid-layout/css/styles.css";
-import "react-resizable/css/styles.css";
-
-const GridLayout = WidthProvider(RGL);
 
 // ---------------------------------------------------------------------------
 // Screenshot thumbnail strip
@@ -142,7 +138,7 @@ function GoalsPanel() {
   const todayPct = Math.min(100, (data.today_hours / data.target_hours) * 100);
 
   return (
-    <Panel title="Weekly Goal">
+    <Panel title="Weekly Goal" fill>
       <div className="space-y-2.5">
         {/* progress meta */}
         <div className="flex items-baseline justify-between text-[12px]">
@@ -205,6 +201,7 @@ function PlanPanel({ date }: { date: string }) {
   return (
     <Panel
       title="Today's Plan"
+      fill
       action={
         !editing && (
           <button
@@ -338,7 +335,7 @@ function WeeklyPanel() {
   });
   if (isError || !data) {
     return (
-      <Panel title="Week in review">
+      <Panel title="Week in review" fill>
         <Empty>No weekly review yet — it generates from a week of activity.</Empty>
       </Panel>
     );
@@ -346,7 +343,7 @@ function WeeklyPanel() {
   const n = data.narrative;
 
   return (
-    <Panel title={`Week in review · ${n.date}`}>
+    <Panel title={`Week in review · ${n.date}`} fill>
       <div className="flex items-start gap-2 mb-1.5">
         <CalendarRange size={13} className="text-primary shrink-0 mt-0.5" />
         <p className="text-[12.5px] font-semibold leading-snug">{n.headline}</p>
@@ -373,7 +370,7 @@ function DayPanel({ date }: { date: string }) {
   });
 
   if (isLoading) return <PanelSkeleton rows={6} />;
-  if (isError || !data) return <Panel><Empty>Could not load activity.</Empty></Panel>;
+  if (isError || !data) return <Panel fill><Empty>Could not load activity.</Empty></Panel>;
 
   const hasActivity = data.total_minutes > 0;
 
@@ -385,7 +382,7 @@ function DayPanel({ date }: { date: string }) {
   const stale = isToday && (data.activity_since_narrative ?? 0) >= 5;
 
   return (
-    <Panel title={title}>
+    <Panel title={title} fill>
       {data.narrative && (
         <div className="mb-3">
           <p className="text-[13px] font-semibold text-foreground mb-0.5">
@@ -483,108 +480,30 @@ function DayPanel({ date }: { date: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Draggable / resizable dashboard grid
+// Feed dashboard grid
 // ---------------------------------------------------------------------------
-
-const GRID_COLS = 12;
-const ROW_H = 10;
-const LAYOUT_KEY = "mosaic.feed.layout.v2";
 
 // Default arrangement: week-in-review full width up top (so it's no longer
 // squashed), the day panel large below-left, plan + goals as a right rail.
-const DEFAULT_LAYOUT: Layout[] = [
+const FEED_LAYOUT: Layout[] = [
   { i: "weekly", x: 0, y: 0, w: 12, h: 26, minW: 3, minH: 10 },
   { i: "day", x: 0, y: 26, w: 8, h: 72, minW: 4, minH: 16 },
   { i: "plan", x: 8, y: 26, w: 4, h: 20, minW: 2, minH: 8 },
   { i: "goals", x: 8, y: 46, w: 4, h: 16, minW: 2, minH: 8 },
 ];
 
-function loadLayout(): Layout[] {
-  try {
-    const raw = localStorage.getItem(LAYOUT_KEY);
-    if (!raw) return DEFAULT_LAYOUT;
-    const saved = JSON.parse(raw) as Layout[];
-    // Keep only known panels, and fall back for any panel missing from storage.
-    const byId = new Map(saved.map((l) => [l.i, l]));
-    return DEFAULT_LAYOUT.map((d) => byId.get(d.i) ?? d);
-  } catch {
-    return DEFAULT_LAYOUT;
-  }
-}
-
-/** One draggable/resizable cell: a drag grip in the corner, contents scroll. */
-function GridCell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="group relative h-full overflow-hidden rounded-md">
-      <span
-        className="mosaic-drag absolute right-1 top-1 z-10 cursor-grab rounded p-0.5 text-muted-foreground/40 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 active:cursor-grabbing"
-        title="Drag to move"
-      >
-        <GripVertical size={13} />
-      </span>
-      <div className="h-full overflow-auto">{children}</div>
-    </div>
-  );
-}
-
 function FeedGrid({ date }: { date: string }) {
-  const [layout, setLayout] = useState<Layout[]>(loadLayout);
-
-  const onLayoutChange = (next: Layout[]) => {
-    setLayout(next);
-    try {
-      localStorage.setItem(LAYOUT_KEY, JSON.stringify(next));
-    } catch {
-      /* storage full / disabled — layout just won't persist */
-    }
-  };
-
-  const reset = () => {
-    localStorage.removeItem(LAYOUT_KEY);
-    setLayout(DEFAULT_LAYOUT.map((l) => ({ ...l })));
-  };
-
-  const panels = useMemo(
-    () => ({
-      weekly: <WeeklyPanel />,
-      day: <DayPanel date={date} />,
-      plan: <PlanPanel date={date} />,
-      goals: <GoalsPanel />,
-    }),
-    [date],
-  );
-
   return (
-    <div>
-      <div className="mb-1 flex justify-end">
-        <button
-          onClick={reset}
-          className="flex items-center gap-1 text-[10.5px] text-muted-foreground/70 transition-colors hover:text-foreground"
-          title="Restore the default panel arrangement"
-        >
-          <RotateCcw size={10} /> Reset layout
-        </button>
-      </div>
-      <GridLayout
-        className="layout"
-        layout={layout}
-        cols={GRID_COLS}
-        rowHeight={ROW_H}
-        margin={[12, 12]}
-        containerPadding={[0, 0]}
-        draggableHandle=".mosaic-drag"
-        draggableCancel=".no-drag"
-        onLayoutChange={onLayoutChange}
-        resizeHandles={["se"]}
-        compactType="vertical"
-      >
-        {(Object.keys(panels) as (keyof typeof panels)[]).map((key) => (
-          <div key={key}>
-            <GridCell>{panels[key]}</GridCell>
-          </div>
-        ))}
-      </GridLayout>
-    </div>
+    <DashboardGrid
+      storageKey="mosaic.feed.layout.v3"
+      defaultLayout={FEED_LAYOUT}
+      panels={[
+        { id: "weekly", node: <WeeklyPanel /> },
+        { id: "day", node: <DayPanel date={date} /> },
+        { id: "plan", node: <PlanPanel date={date} /> },
+        { id: "goals", node: <GoalsPanel /> },
+      ]}
+    />
   );
 }
 
