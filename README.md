@@ -4,11 +4,11 @@
 
 ### Your day, reconstructed — locally.
 
-Mosaic turns your raw computer activity into a nightly **narrative**, real **projects and tasks**, a deterministic **focus score**, and **one honest nudge** for tomorrow. It runs entirely on your machine, uses the LLM *you* choose, and is open source top to bottom.
+Mosaic turns your raw computer activity into a nightly **narrative**, real **projects and tasks**, a deterministic **focus score**, and **one honest nudge** for tomorrow. It's **local-first** — capture and storage never leave your machine, coaching runs on the LLM *you* choose (including fully local models), and it's open source top to bottom.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/F3dai/mosaic/actions/workflows/ci.yml/badge.svg)](https://github.com/F3dai/mosaic/actions/workflows/ci.yml)
-![100% local](https://img.shields.io/badge/100%25-local-brightgreen)
+![local-first](https://img.shields.io/badge/privacy-local--first-brightgreen)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB)
 ![React](https://img.shields.io/badge/react-19-61DAFB)
 
