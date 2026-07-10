@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 SCHEMA = """
@@ -129,5 +131,24 @@ def init_db(db_path: Path) -> None:
                 if col not in existing:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
         conn.commit()
+    finally:
+        conn.close()
+
+
+# Paths already run through init_db this process — schema init is idempotent but
+# not free, so open_db pays it once per database instead of once per query.
+_initialized: set[str] = set()
+
+
+@contextmanager
+def open_db(db_path: Path) -> Iterator[sqlite3.Connection]:
+    """Yield a connection to an initialized database, closing it afterwards."""
+    key = str(db_path)
+    if key not in _initialized:
+        init_db(db_path)
+        _initialized.add(key)
+    conn = connect(db_path)
+    try:
+        yield conn
     finally:
         conn.close()

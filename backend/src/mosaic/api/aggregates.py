@@ -17,6 +17,7 @@ from ..coaching.aggregate import build_day_context
 from ..taxonomy import categorize as _categorize
 from ..config import Settings
 from ..store import repo, rollups
+from ..util import category_slices
 
 
 def _aw(settings: Settings) -> AW:
@@ -32,11 +33,8 @@ def _categories(ctx) -> list[dict]:
         agg = defaultdict(float)
         for a in ctx.apps:
             agg[_categorize(a.app)] += a.minutes
-    total = sum(agg.values()) or 1.0
-    return [
-        {"name": n, "minutes": round(m, 1), "hours": round(m / 60, 2), "pct": round(100 * m / total, 1)}
-        for n, m in sorted(agg.items(), key=lambda kv: -kv[1])
-    ]
+    total = sum(agg.values())
+    return [{**s, "hours": round(s["minutes"] / 60, 2)} for s in category_slices(dict(agg), total)]
 
 
 def _is_background_filler(task) -> bool:
@@ -198,54 +196,30 @@ def trends_data(settings: Settings, days: int = 30) -> dict:
     rollups.ensure_range(settings, start_date, today)
     by_date = {r["date"]: r for r in rollups.get_range(settings, start_date, today)}
 
+    # Zero-filled row per day so missing days count as inactive (and break the streak).
+    _empty = {"total_minutes": 0.0, "first_activity": None,
+              "claude_code_minutes": 0.0, "category_minutes": {}}
+    padded = [by_date.get(str(start_date + timedelta(days=i)), _empty) for i in range(days)]
+
     series = []
-    for i in range(days):
+    for i, r in enumerate(padded):
         d = start_date + timedelta(days=i)
-        r = by_date.get(str(d))
         first_min = None
-        if r and r["first_activity"]:
+        if r["first_activity"]:
             fdt = dtparser.isoparse(r["first_activity"]).astimezone()
             first_min = fdt.hour * 60 + fdt.minute
         series.append({
             "date": str(d),
             "weekday": d.strftime("%a"),
-            "total_minutes": round(r["total_minutes"], 1) if r else 0.0,
+            "total_minutes": round(r["total_minutes"], 1),
             "first_activity_min": first_min,
-            "session_count": r["session_count"] if r else 0,
-            "longest_session_minutes": round(r["longest_session_minutes"], 1) if r else 0.0,
-            "claude_code_minutes": round(r["claude_code_minutes"], 1) if r else 0.0,
-            "category_minutes": r["category_minutes"] if r else {},
+            "session_count": r.get("session_count", 0),
+            "longest_session_minutes": round(r.get("longest_session_minutes", 0.0), 1),
+            "claude_code_minutes": round(r["claude_code_minutes"], 1),
+            "category_minutes": r["category_minutes"],
         })
 
-    active = [s for s in series if s["total_minutes"] > 0]
-    starts = [s["first_activity_min"] for s in series if s["first_activity_min"] is not None]
-    avg_start = round(sum(starts) / len(starts)) if starts else None
-
-    # Deep-work streak: consecutive most-recent days with Claude Code or Coding time.
-    streak = 0
-    for s in reversed(series):
-        if s["claude_code_minutes"] > 0 or s["category_minutes"].get("Coding", 0) > 0:
-            streak += 1
-        else:
-            break
-
-    cat_totals: dict[str, float] = defaultdict(float)
-    for s in series:
-        for n, m in s["category_minutes"].items():
-            cat_totals[n] += m
-    categories = [{"name": n, "minutes": round(m, 1)}
-                  for n, m in sorted(cat_totals.items(), key=lambda kv: -kv[1])]
-
-    return {
-        "days": series,
-        "summary": {
-            "avg_start_min": avg_start,
-            "avg_total_minutes": round(sum(s["total_minutes"] for s in active) / max(1, len(active)), 1),
-            "active_days": len(active),
-            "deep_work_streak": streak,
-            "categories": categories,
-        },
-    }
+    return {"days": series, "summary": rollups.summarize_rollups(padded)}
 
 
 def heatmap_data(settings: Settings, days: int = 182) -> dict:

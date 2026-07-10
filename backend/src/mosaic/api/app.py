@@ -12,7 +12,6 @@ from datetime import date as Date
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from dateutil import parser as dtparser
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -26,15 +25,8 @@ from ..coaching.schemas import DailyNarrative
 from ..config import get_settings
 from ..ingest import metrics as metric_ingest
 from ..store import repo
+from ..util import category_slices, parse_day as _day
 from . import aggregates
-
-
-def _day(value: str | None) -> Date:
-    if not value or value.lower() in ("today", "now"):
-        return Date.today()
-    if value.lower() == "yesterday":
-        return Date.today() - timedelta(days=1)
-    return dtparser.isoparse(value).date()
 
 
 app = FastAPI(title="Mosaic", version="0.1.0")
@@ -83,8 +75,7 @@ def breakdown(date: str | None = None, by: str = "category") -> dict:
         agg: dict[str, float] = {}
         for a in ctx.apps:
             agg[categorize(a.app)] = agg.get(categorize(a.app), 0) + a.minutes
-        items = [{"name": n, "minutes": round(m, 1), "pct": round(100 * m / total, 1)}
-                 for n, m in sorted(agg.items(), key=lambda kv: -kv[1])]
+        items = category_slices(agg, total)
     return {"date": str(ctx.date), "total_minutes": round(total, 1), "by": by, "items": items}
 
 

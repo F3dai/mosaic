@@ -6,9 +6,9 @@ from datetime import date as Date
 from datetime import timedelta
 
 import typer
-from dateutil import parser as dtparser
 
 from .config import get_settings
+from .util import parse_day as _parse_day
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Mosaic — personal activity intelligence")
 metric_app = typer.Typer(no_args_is_help=True, help="Define and log custom metrics")
@@ -19,15 +19,6 @@ app.add_typer(metric_app, name="metric")
 app.add_typer(coach_app, name="coach")
 app.add_typer(plan_app, name="plan")
 app.add_typer(automate_app, name="automate")
-
-
-def _parse_day(value: str) -> Date:
-    v = value.strip().lower()
-    if v in ("today", "now"):
-        return Date.today()
-    if v == "yesterday":
-        return Date.today() - timedelta(days=1)
-    return dtparser.isoparse(value).date()
 
 
 # --------------------------------------------------------------------- doctor ---

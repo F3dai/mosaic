@@ -8,11 +8,10 @@ from dataclasses import dataclass
 from datetime import date as Date
 from datetime import timedelta
 
-from dateutil import parser as dtparser
-
 from ..aw.client import AW
 from ..config import Settings, get_settings
 from ..store import markdown, repo, rollups
+from ..util import category_slices
 from .aggregate import build_day_context
 from .llm import LLMClient
 from .prompts import build, build_week
@@ -28,33 +27,7 @@ def _trend_before(settings: Settings, day: Date, lookback: int = 7) -> dict | No
     rows = rollups.get_range(settings, start, day - timedelta(days=1))
     if not rows:
         return None
-
-    starts, totals, cats = [], [], defaultdict(float)
-    streak_active = 0
-    for r in rows:
-        totals.append(r["total_minutes"])
-        if r["first_activity"]:
-            fdt = dtparser.isoparse(r["first_activity"]).astimezone()
-            starts.append(fdt.hour * 60 + fdt.minute)
-        for n, m in r["category_minutes"].items():
-            cats[n] += m
-    for r in reversed(rows):
-        if r["claude_code_minutes"] > 0 or r["category_minutes"].get("Coding", 0) > 0:
-            streak_active += 1
-        else:
-            break
-
-    active = [t for t in totals if t > 0]
-    return {
-        "summary": {
-            "avg_start_min": round(sum(starts) / len(starts)) if starts else None,
-            "avg_total_minutes": round(sum(active) / max(1, len(active)), 1),
-            "active_days": len(active),
-            "deep_work_streak": streak_active,
-            "categories": [{"name": n, "minutes": round(m, 1)}
-                           for n, m in sorted(cats.items(), key=lambda kv: -kv[1])],
-        }
-    }
+    return {"summary": rollups.summarize_rollups(rows)}
 
 
 @dataclass
@@ -226,10 +199,8 @@ def run_week(
     output.narrative.horizon = "week"
     output.narrative.focus_score = avg_focus
     output.narrative.total_active_minutes = round(total_minutes, 1)
-    total_or_one = total_minutes or 1.0
     output.narrative.categories = [
-        CategorySlice(name=n, minutes=round(m, 1), pct=round(100 * m / total_or_one, 1))
-        for n, m in sorted(categories.items(), key=lambda kv: -kv[1])
+        CategorySlice(**s) for s in category_slices(dict(categories), total_minutes)
     ]
     output.projects.date = end_day
     output.automation.date = end_day

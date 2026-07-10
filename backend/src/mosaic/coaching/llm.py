@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 
 from ..config import ProviderProfile
 from ..taxonomy import categorize as _categorize
+from ..util import category_slices
 from .schemas import (
     AutomationCandidate,
     AutomationCandidates,
@@ -238,10 +239,7 @@ def _mock_from_ctx(ctx: DayContext | None) -> CoachingOutput:
     cats: dict[str, float] = defaultdict(float)
     for a in ctx.apps:
         cats[_categorize(a.app)] += a.minutes
-    categories = [
-        CategorySlice(name=n, minutes=round(m, 1), pct=round(100 * m / total, 1))
-        for n, m in sorted(cats.items(), key=lambda kv: -kv[1])
-    ]
+    categories = [CategorySlice(**s) for s in category_slices(dict(cats), total)]
     top = ctx.apps[0]
     hours = round(total / 60, 1)
     headline = f"{hours}h active — most time in {top.app}"[:80]

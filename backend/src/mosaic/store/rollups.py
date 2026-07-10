@@ -9,6 +9,7 @@ these rows instead of re-aggregating raw ActivityWatch events on every request.
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from datetime import date as Date
 from datetime import datetime, timedelta, timezone
 
@@ -18,11 +19,8 @@ from ..aw.client import AW
 from ..config import Settings
 from ..schemas import DayContext
 from ..taxonomy import TAXONOMY_VERSION
-from .db import connect, init_db
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from ..util import utc_now_iso as _now
+from .db import open_db
 
 
 def summarize(ctx: DayContext) -> dict:
@@ -45,11 +43,43 @@ def summarize(ctx: DayContext) -> dict:
     }
 
 
+def summarize_rollups(rows: list[dict]) -> dict:
+    """Trend summary over rollup rows (or row-shaped dicts), ordered ascending by date:
+    average start time, average total over active days, deep-work streak counted from
+    the most recent row backwards, and category totals sorted by minutes."""
+    starts: list[int] = []
+    for r in rows:
+        if r.get("first_activity"):
+            fdt = dtparser.isoparse(r["first_activity"]).astimezone()
+            starts.append(fdt.hour * 60 + fdt.minute)
+    active = [r["total_minutes"] for r in rows if r["total_minutes"] > 0]
+
+    # Deep-work streak: consecutive most-recent days with Claude Code or Coding time.
+    streak = 0
+    for r in reversed(rows):
+        if r["claude_code_minutes"] > 0 or r["category_minutes"].get("Coding", 0) > 0:
+            streak += 1
+        else:
+            break
+
+    cats: dict[str, float] = defaultdict(float)
+    for r in rows:
+        for n, m in r["category_minutes"].items():
+            cats[n] += m
+
+    return {
+        "avg_start_min": round(sum(starts) / len(starts)) if starts else None,
+        "avg_total_minutes": round(sum(active) / max(1, len(active)), 1),
+        "active_days": len(active),
+        "deep_work_streak": streak,
+        "categories": [{"name": n, "minutes": round(m, 1)}
+                       for n, m in sorted(cats.items(), key=lambda kv: -kv[1])],
+    }
+
+
 def upsert(settings: Settings, day: Date, ctx: DayContext, *, finalized: bool) -> None:
-    init_db(settings.db_path)
     s = summarize(ctx)
-    conn = connect(settings.db_path)
-    try:
+    with open_db(settings.db_path) as conn:
         conn.execute(
             """INSERT INTO day_summaries
                (date, total_minutes, category_minutes, session_count, longest_session_minutes,
@@ -77,8 +107,6 @@ def upsert(settings: Settings, day: Date, ctx: DayContext, *, finalized: bool) -
             ),
         )
         conn.commit()
-    finally:
-        conn.close()
 
 
 def _row_to_dict(row) -> dict:
@@ -89,27 +117,19 @@ def _row_to_dict(row) -> dict:
 
 
 def get(settings: Settings, day: Date | str) -> dict | None:
-    init_db(settings.db_path)
-    conn = connect(settings.db_path)
-    try:
+    with open_db(settings.db_path) as conn:
         row = conn.execute("SELECT * FROM day_summaries WHERE date=?", (str(day),)).fetchone()
         return _row_to_dict(row) if row else None
-    finally:
-        conn.close()
 
 
 def get_range(settings: Settings, start: Date, end: Date) -> list[dict]:
     """All summaries in [start, end] inclusive, ascending by date."""
-    init_db(settings.db_path)
-    conn = connect(settings.db_path)
-    try:
+    with open_db(settings.db_path) as conn:
         rows = conn.execute(
             "SELECT * FROM day_summaries WHERE date >= ? AND date <= ? ORDER BY date",
             (str(start), str(end)),
         ).fetchall()
         return [_row_to_dict(r) for r in rows]
-    finally:
-        conn.close()
 
 
 # Today's row is never final but is treated as fresh for a short window so repeated

@@ -1,6 +1,9 @@
 from datetime import date
 
+import pytest
+
 from mosaic.coaching import pipeline
+from mosaic.coaching.llm import LLMClient, LLMError
 from mosaic.coaching.schemas import AppStat, DayContext, TimelineBlock
 from mosaic.store import repo
 
@@ -59,3 +62,18 @@ def test_dry_run_skips_llm(settings, monkeypatch):
     result = pipeline.run(DAY, settings, dry_run=True)
     assert result.output is None
     assert result.context.total_active_minutes == 120
+
+
+def test_provider_failure_is_loud(settings, monkeypatch):
+    """A failing real provider raises LLMError — nothing mock gets persisted."""
+    monkeypatch.setattr(pipeline, "AW", _FakeAW)
+    monkeypatch.setattr(pipeline, "build_day_context", _fake_ctx)
+    monkeypatch.setattr(
+        LLMClient, "_call_claude_code",
+        lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("`claude` CLI not found on PATH")),
+    )
+
+    with pytest.raises(LLMError, match="claude_code failed"):
+        pipeline.run(DAY, settings, provider="claude_code")
+
+    assert repo.get_output(settings, DAY) is None
