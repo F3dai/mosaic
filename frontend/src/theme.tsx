@@ -12,14 +12,23 @@ export interface FontOption {
   id: string;
   label: string;
   stack: string;
+  /** "sans" reads well as body; "display" suits headings; both work anywhere. */
+  kind: "sans" | "display" | "mono" | "serif";
 }
 
 export const FONTS: FontOption[] = [
-  { id: "geist", label: "Geist (default)", stack: '"Geist Variable", "Inter", system-ui, sans-serif' },
-  { id: "system", label: "System", stack: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
-  { id: "mono", label: "Monospace", stack: '"Geist Mono", ui-monospace, "SF Mono", Menlo, monospace' },
-  { id: "serif", label: "Serif", stack: 'Georgia, "Iowan Old Style", "Times New Roman", serif' },
+  { id: "geist", label: "Geist", kind: "sans", stack: '"Geist Variable", system-ui, sans-serif' },
+  { id: "inter", label: "Inter", kind: "sans", stack: '"Inter Variable", system-ui, sans-serif' },
+  { id: "system", label: "System", kind: "sans", stack: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
+  { id: "space-grotesk", label: "Space Grotesk", kind: "display", stack: '"Space Grotesk Variable", system-ui, sans-serif' },
+  { id: "fraunces", label: "Fraunces", kind: "display", stack: '"Fraunces Variable", Georgia, serif' },
+  { id: "lora", label: "Lora", kind: "serif", stack: '"Lora Variable", Georgia, serif' },
+  { id: "jetbrains", label: "JetBrains Mono", kind: "mono", stack: '"JetBrains Mono Variable", ui-monospace, Menlo, monospace' },
 ];
+
+function fontStack(id: string): string {
+  return (FONTS.find((f) => f.id === id) ?? FONTS[0]).stack;
+}
 
 export const ACCENTS: { id: string; label: string; color: string }[] = [
   { id: "graphite", label: "Graphite", color: "#3b3b3b" },
@@ -33,10 +42,16 @@ export const ACCENTS: { id: string; label: string; color: string }[] = [
 export interface ThemeState {
   mode: ThemeMode;
   accent: string; // hex
-  fontId: string;
+  bodyFontId: string;
+  headingFontId: string;
 }
 
-const DEFAULTS: ThemeState = { mode: "system", accent: "#3b82f6", fontId: "geist" };
+const DEFAULTS: ThemeState = {
+  mode: "system",
+  accent: "#3b82f6",
+  bodyFontId: "geist",
+  headingFontId: "space-grotesk",
+};
 const STORAGE_KEY = "mosaic.theme.v1";
 
 function load(): ThemeState {
@@ -75,16 +90,18 @@ function apply(state: ThemeState) {
   root.style.setProperty("--primary-foreground", readableOn(state.accent));
   root.style.setProperty("--ring", state.accent);
 
-  // Font
-  const font = FONTS.find((f) => f.id === state.fontId) ?? FONTS[0];
-  root.style.setProperty("--font-sans", font.stack);
-  root.style.fontFamily = font.stack;
+  // Fonts — body drives --font-sans (default text), heading drives --font-heading.
+  const body = fontStack(state.bodyFontId);
+  root.style.setProperty("--font-sans", body);
+  root.style.setProperty("--font-heading", fontStack(state.headingFontId));
+  root.style.fontFamily = body;
 }
 
 interface ThemeCtx extends ThemeState {
   setMode: (m: ThemeMode) => void;
   setAccent: (c: string) => void;
-  setFont: (id: string) => void;
+  setBodyFont: (id: string) => void;
+  setHeadingFont: (id: string) => void;
   reset: () => void;
 }
 
@@ -116,7 +133,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       ...state,
       setMode: (mode) => setState((s) => ({ ...s, mode })),
       setAccent: (accent) => setState((s) => ({ ...s, accent })),
-      setFont: (fontId) => setState((s) => ({ ...s, fontId })),
+      setBodyFont: (bodyFontId) => setState((s) => ({ ...s, bodyFontId })),
+      setHeadingFont: (headingFontId) => setState((s) => ({ ...s, headingFontId })),
       reset: () => setState(DEFAULTS),
     }),
     [state],

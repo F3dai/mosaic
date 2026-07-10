@@ -35,7 +35,7 @@ export function Panel({
     >
       {title && (
         <div className="flex items-center justify-between gap-2 px-3 pt-2.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <div className="font-heading text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {title}
           </div>
           {action && <div className="shrink-0">{action}</div>}

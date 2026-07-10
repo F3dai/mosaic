@@ -4,6 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
 import { ThemeProvider } from "./theme";
 import "@fontsource-variable/geist";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/fraunces";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/lora";
+import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 
 const queryClient = new QueryClient({
