@@ -54,7 +54,7 @@ export default function TasksView() {
             {
               id: "bars",
               node: (
-                <Panel title="Last 7 days" fill>
+                <Panel title="Last 7 days">
                   {data.bars.length === 0 ? (
                     <Empty>No activity yet.</Empty>
                   ) : (
@@ -66,7 +66,7 @@ export default function TasksView() {
             {
               id: "table",
               node: (
-          <Panel title="Recorded tasks" fill noPad>
+          <Panel title="Recorded tasks" noPad>
             {rows.length === 0 ? (
               <div className="px-3 py-2.5">
                 <Empty>No tasks recorded.</Empty>

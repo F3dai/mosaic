@@ -138,7 +138,7 @@ function GoalsPanel() {
   const todayPct = Math.min(100, (data.today_hours / data.target_hours) * 100);
 
   return (
-    <Panel title="Weekly Goal" fill>
+    <Panel title="Weekly Goal">
       <div className="space-y-2.5">
         {/* progress meta */}
         <div className="flex items-baseline justify-between text-[12px]">
@@ -201,7 +201,6 @@ function PlanPanel({ date }: { date: string }) {
   return (
     <Panel
       title="Today's Plan"
-      fill
       action={
         !editing && (
           <button
@@ -335,7 +334,7 @@ function WeeklyPanel() {
   });
   if (isError || !data) {
     return (
-      <Panel title="Week in review" fill>
+      <Panel title="Week in review">
         <Empty>No weekly review yet — it generates from a week of activity.</Empty>
       </Panel>
     );
@@ -343,7 +342,7 @@ function WeeklyPanel() {
   const n = data.narrative;
 
   return (
-    <Panel title={`Week in review · ${n.date}`} fill>
+    <Panel title={`Week in review · ${n.date}`}>
       <div className="flex items-start gap-2 mb-1.5">
         <CalendarRange size={13} className="text-primary shrink-0 mt-0.5" />
         <p className="text-[12.5px] font-semibold leading-snug">{n.headline}</p>
@@ -370,7 +369,7 @@ function DayPanel({ date }: { date: string }) {
   });
 
   if (isLoading) return <PanelSkeleton rows={6} />;
-  if (isError || !data) return <Panel fill><Empty>Could not load activity.</Empty></Panel>;
+  if (isError || !data) return <Panel><Empty>Could not load activity.</Empty></Panel>;
 
   const hasActivity = data.total_minutes > 0;
 
@@ -382,7 +381,7 @@ function DayPanel({ date }: { date: string }) {
   const stale = isToday && (data.activity_since_narrative ?? 0) >= 5;
 
   return (
-    <Panel title={title} fill>
+    <Panel title={title}>
       {data.narrative && (
         <div className="mb-3">
           <p className="text-[13px] font-semibold text-foreground mb-0.5">
