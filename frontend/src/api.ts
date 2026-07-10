@@ -402,6 +402,8 @@ export interface SettingsMeta {
   config_path: string;
   exists: boolean;
   enabled?: boolean;
+  llm_provider?: string;
+  llm_model?: string;
 }
 
 export interface MosaicConfig {
@@ -430,14 +432,26 @@ export interface SettingsResult extends MosaicConfig {
   restart_required?: boolean;
 }
 
-export type RedactionAction = "drop" | "hash" | "keep";
+export type RedactionAction = "drop" | "mask";
 
 export interface Redaction {
+  enabled: boolean;
   apps: string[];
   title_regex: string[];
   url_domains: string[];
   default_action: RedactionAction;
-  meta?: SettingsMeta;
+  meta?: SettingsMeta; // { exists, enabled (=active), config_path }
+}
+
+export interface LLMModels {
+  providers: Record<string, string[]>;
+}
+
+export interface LLMTestResult {
+  ok: boolean;
+  provider: string;
+  model: string;
+  detail: string;
 }
 
 // ---- Fetch helpers ---------------------------------------------------------
@@ -531,16 +545,17 @@ export const api = {
     return { ...config, meta, restart_required };
   },
 
-  // The API wraps the denylist under { redaction, exists, enabled, path }; flatten
-  // and expose the file status under .meta so the UI can flag "redaction off".
+  // The API wraps the denylist under { redaction, exists, active, path }; flatten
+  // and expose file status + effective state under .meta. `active` = file exists
+  // AND the denylist's own enabled flag.
   async redaction(): Promise<Redaction> {
-    const { redaction, exists, enabled, path } = await getJSON<{
+    const { redaction, exists, active, path } = await getJSON<{
       redaction: Omit<Redaction, "meta">;
       exists: boolean;
-      enabled: boolean;
+      active: boolean;
       path: string;
     }>("/api/redaction");
-    return { ...redaction, meta: { config_path: path, exists, enabled } };
+    return { ...redaction, meta: { config_path: path, exists, enabled: active } };
   },
 
   async setRedaction(payload: Omit<Redaction, "meta">): Promise<Redaction> {
@@ -550,13 +565,28 @@ export const api = {
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error(`Redaction update failed (${res.status})`);
-    const { redaction, exists, enabled, path } = (await res.json()) as {
+    const { redaction, exists, active, path } = (await res.json()) as {
       redaction: Omit<Redaction, "meta">;
       exists?: boolean;
-      enabled?: boolean;
+      active?: boolean;
       path?: string;
     };
-    return { ...redaction, meta: { config_path: path ?? "", exists: exists ?? true, enabled: enabled ?? true } };
+    return {
+      ...redaction,
+      meta: { config_path: path ?? "", exists: exists ?? true, enabled: active ?? true },
+    };
+  },
+
+  llmModels: () => getJSON<LLMModels>("/api/llm/models"),
+
+  async testLLM(provider?: string, model?: string): Promise<LLMTestResult> {
+    const res = await fetch("/api/llm/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: provider || undefined, model: model || undefined }),
+    });
+    if (!res.ok) throw new Error(`LLM test failed (${res.status})`);
+    return (await res.json()) as LLMTestResult;
   },
 
   async runCoach(date: string): Promise<CoachRunResult> {

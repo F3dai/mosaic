@@ -492,10 +492,59 @@ function NudgeSection({ config }: { config: MosaicConfig }) {
 
 const PROVIDERS = ["openrouter", "ollama", "claude_code", "mock"] as const;
 
+const PROVIDER_LABEL: Record<string, string> = {
+  openrouter: "OpenRouter (cloud API)",
+  ollama: "Ollama (local models)",
+  claude_code: "Claude Code (subscription)",
+  mock: "Mock (offline, no calls)",
+};
+
+/** Native combobox: a dropdown of known models that still accepts a custom value. */
+function ModelField({
+  label,
+  hint,
+  value,
+  models,
+  placeholder,
+  listId,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  models: string[];
+  placeholder?: string;
+  listId: string;
+  onChange: (s: string) => void;
+}) {
+  return (
+    <Field label={label} hint={hint}>
+      <input
+        list={listId}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className={inputCls}
+      />
+      <datalist id={listId}>
+        {models.map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+    </Field>
+  );
+}
+
 function LLMSection({ config }: { config: MosaicConfig }) {
   const { mutation } = useSettingsSave();
   const [c, setC] = useState(config.llm);
   useEffect(() => setC(config.llm), [config.llm]);
+
+  const { data: modelData } = useQuery({ queryKey: ["llm-models"], queryFn: api.llmModels });
+  const effectiveProvider = c.provider || config.meta.llm_provider || "";
+  const models = modelData?.providers[effectiveProvider] ?? [];
+
+  const test = useMutation({ mutationFn: () => api.testLLM(c.provider, c.model) });
 
   return (
     <Panel
@@ -507,40 +556,91 @@ function LLMSection({ config }: { config: MosaicConfig }) {
         weekly narrative, reconstructs projects &amp; tasks from your activity, and suggests
         automations. The <b>automation model</b> writes the actual scripts when you build a
         backlog item — leave it blank to reuse the coach model. Reading text off screenshots
-        is done locally with Tesseract OCR, not an LLM, so it isn't configured here.
+        is local Tesseract OCR, not an LLM, so it isn't configured here.
       </p>
+
       <div className="grid grid-cols-2 gap-3">
         <Field
           label="Provider"
-          hint="openrouter (cloud), ollama (local), claude_code (subscription), mock (offline). Env MOSAIC_LLM_PROVIDER overrides this."
+          hint="Env MOSAIC_LLM_PROVIDER overrides this"
         >
           <select
             value={c.provider}
             onChange={(e) => setC({ ...c, provider: e.target.value })}
             className={inputCls}
           >
-            <option value="">(default)</option>
+            <option value="">
+              Default{config.meta.llm_provider ? ` (${config.meta.llm_provider})` : ""}
+            </option>
             {PROVIDERS.map((p) => (
               <option key={p} value={p}>
-                {p}
+                {PROVIDER_LABEL[p] ?? p}
               </option>
             ))}
           </select>
         </Field>
-        <TextField
+        <ModelField
           label="Coach model"
-          hint="Model for narrative + task reconstruction"
+          hint="Narrative + task reconstruction"
+          listId="coach-models"
+          models={models}
           placeholder="provider default"
           value={c.model}
           onChange={(v) => setC({ ...c, model: v })}
         />
-        <TextField
+        <ModelField
           label="Automation model"
-          hint="Model that writes automation scripts — blank = same as coach"
+          hint="Script writer — blank = same as coach"
+          listId="automation-models"
+          models={models}
           placeholder="same as coach model"
           value={c.automation_model}
           onChange={(v) => setC({ ...c, automation_model: v })}
         />
+      </div>
+
+      {/* Provider-specific setup help */}
+      {effectiveProvider === "claude_code" && (
+        <div className="mt-2.5 rounded-md border border-border bg-secondary/30 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
+          <b className="text-foreground">Claude Code</b> uses your Claude subscription login —
+          no API key. Sign in once by running{" "}
+          <code className="font-mono">claude login</code> in a terminal, then use “Test
+          connection” below to confirm. (A browser-based login can't run from this page.)
+        </div>
+      )}
+      {effectiveProvider === "openrouter" && (
+        <div className="mt-2.5 rounded-md border border-border bg-secondary/30 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
+          <b className="text-foreground">OpenRouter</b> needs an API key in{" "}
+          <code className="font-mono">~/.config/mosaic/mosaic.env</code> as{" "}
+          <code className="font-mono">OPENROUTER_API_KEY=…</code>.
+        </div>
+      )}
+
+      {/* Connection test */}
+      <div className="mt-3 flex items-center gap-2.5">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 text-[11px]"
+          onClick={() => test.mutate()}
+          disabled={test.isPending}
+        >
+          {test.isPending ? <Loader2 size={12} className="animate-spin" /> : "Test connection"}
+        </Button>
+        {test.data && (
+          <span
+            className={cn(
+              "flex items-center gap-1.5 text-[11px]",
+              test.data.ok ? "text-emerald-600" : "text-destructive",
+            )}
+          >
+            {test.data.ok ? <ShieldCheck size={13} /> : <ShieldAlert size={13} />}
+            <span className="max-w-[420px] truncate" title={test.data.detail}>
+              {test.data.ok ? `${test.data.provider}/${test.data.model} — connected` : test.data.detail}
+            </span>
+          </span>
+        )}
+        {test.isError && <span className="text-[11px] text-destructive">Test request failed.</span>}
       </div>
     </Panel>
   );
@@ -555,7 +655,17 @@ const MODE_OPTIONS: { id: ThemeMode; label: string }[] = [
 ];
 
 function AppearanceSection() {
-  const { mode, accent, fontId, setMode, setAccent, setFont, reset } = useTheme();
+  const {
+    mode,
+    accent,
+    bodyFontId,
+    headingFontId,
+    setMode,
+    setAccent,
+    setBodyFont,
+    setHeadingFont,
+    reset,
+  } = useTheme();
 
   return (
     <Panel
@@ -618,25 +728,47 @@ function AppearanceSection() {
         </label>
       </div>
 
-      <SectionLabel>Font</SectionLabel>
-      <select
-        value={fontId}
-        onChange={(e) => setFont(e.target.value)}
-        className={cn(inputCls, "max-w-[240px]")}
-      >
-        {FONTS.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.label}
-          </option>
-        ))}
-      </select>
+      <SectionLabel>Fonts</SectionLabel>
+      <div className="grid max-w-[420px] grid-cols-2 gap-3">
+        <Field label="Headings" hint="Titles &amp; section headers">
+          <select
+            value={headingFontId}
+            onChange={(e) => setHeadingFont(e.target.value)}
+            className={inputCls}
+            style={{ fontFamily: FONTS.find((f) => f.id === headingFontId)?.stack }}
+          >
+            {FONTS.map((f) => (
+              <option key={f.id} value={f.id} style={{ fontFamily: f.stack }}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Body" hint="Everything else">
+          <select
+            value={bodyFontId}
+            onChange={(e) => setBodyFont(e.target.value)}
+            className={inputCls}
+            style={{ fontFamily: FONTS.find((f) => f.id === bodyFontId)?.stack }}
+          >
+            {FONTS.map((f) => (
+              <option key={f.id} value={f.id} style={{ fontFamily: f.stack }}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
     </Panel>
   );
 }
 
 // ---- Redaction -------------------------------------------------------------
 
-const REDACTION_ACTIONS: RedactionAction[] = ["drop", "hash", "keep"];
+const REDACTION_ACTIONS: { id: RedactionAction; label: string }[] = [
+  { id: "drop", label: "drop — remove the activity entirely (time → unassigned)" },
+  { id: "mask", label: "mask — keep the time block but replace text with [redacted]" },
+];
 
 function linesToList(s: string): string[] {
   return s
@@ -647,6 +779,7 @@ function linesToList(s: string): string[] {
 
 function RedactionSection({ redaction }: { redaction: Redaction | undefined }) {
   const qc = useQueryClient();
+  const [enabled, setEnabled] = useState(true);
   const [apps, setApps] = useState("");
   const [titles, setTitles] = useState("");
   const [domains, setDomains] = useState("");
@@ -654,6 +787,7 @@ function RedactionSection({ redaction }: { redaction: Redaction | undefined }) {
 
   useEffect(() => {
     if (!redaction) return;
+    setEnabled(redaction.enabled);
     setApps(redaction.apps.join("\n"));
     setTitles(redaction.title_regex.join("\n"));
     setDomains(redaction.url_domains.join("\n"));
@@ -663,6 +797,7 @@ function RedactionSection({ redaction }: { redaction: Redaction | undefined }) {
   const save = useMutation({
     mutationFn: () =>
       api.setRedaction({
+        enabled,
         apps: linesToList(apps),
         title_regex: linesToList(titles),
         url_domains: linesToList(domains),
@@ -671,13 +806,8 @@ function RedactionSection({ redaction }: { redaction: Redaction | undefined }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["redaction"] }),
   });
 
-  // Redaction is DISABLED when the file is absent, or (fallback) no rules exist.
-  const noRules =
-    !redaction ||
-    (redaction.apps.length === 0 &&
-      redaction.title_regex.length === 0 &&
-      redaction.url_domains.length === 0);
-  const disabled = redaction?.meta ? redaction.meta.exists === false : noRules;
+  // Effective (active) state comes from the server: file exists AND enabled.
+  const active = redaction?.meta?.enabled ?? false;
 
   return (
     <Panel
@@ -693,31 +823,42 @@ function RedactionSection({ redaction }: { redaction: Redaction | undefined }) {
         <code className="mx-0.5 font-mono">(?i)password</code>); a <b>URL domain</b> to drop
         browsing on that host. The <b>default action</b> decides what happens to a match:
         <code className="mx-0.5 font-mono">drop</code> removes it entirely (its minutes fold
-        into "unassigned"), <code className="mx-0.5 font-mono">hash</code> replaces the text
-        with an opaque token (keeps timing, hides content), <code className="mx-0.5 font-mono">keep</code> logs
-        the match for review without removing it. It never affects what you see on this
-        dashboard — only what gets summarised or sent to the model.
+        into "unassigned"); <code className="mx-0.5 font-mono">mask</code> keeps the time block
+        but replaces the app/title/domain with <code className="mx-0.5 font-mono">[redacted]</code>.
+        It never affects what you see on this dashboard — only what gets summarised or sent to
+        the model.
       </p>
-      {disabled ? (
-        <div className="mb-3 flex items-start gap-2.5 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5">
+
+      <ToggleRow
+        label="Enable redaction"
+        hint={
+          enabled
+            ? "Filtering is on — matches are stripped before summarisation."
+            : "Filtering is off — nothing is stripped, even with rules set below."
+        }
+        checked={enabled}
+        onChange={setEnabled}
+      />
+
+      {active ? (
+        <div className="mb-3 mt-2 flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11.5px] text-emerald-700 dark:text-emerald-400">
+          <ShieldCheck size={15} className="shrink-0" />
+          <span>Redaction is active — matching activity is filtered before it's summarised.</span>
+        </div>
+      ) : (
+        <div className="mb-3 mt-2 flex items-start gap-2.5 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5">
           <ShieldAlert size={16} className="mt-0.5 shrink-0 text-destructive" />
           <div className="text-[11.5px] leading-relaxed">
             <span className="font-semibold text-destructive">Redaction is OFF.</span>{" "}
             <span className="text-foreground">
-              No <code className="font-mono">redaction.toml</code> exists, so nothing is
-              filtered — window titles, URLs and OCR text reach the coaching pipeline (and any
-              cloud model) as-is. Add rules below and save to turn on the privacy filter.
+              Nothing is filtered — window titles, URLs and OCR text reach the coaching pipeline
+              (and any cloud model) as-is. Turn on the toggle above and Save to enable it.
             </span>
           </div>
         </div>
-      ) : (
-        <div className="mb-3 flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11.5px] text-emerald-700 dark:text-emerald-400">
-          <ShieldCheck size={15} className="shrink-0" />
-          <span>Redaction is active — matching activity is filtered before it's summarised.</span>
-        </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3">
+      <div className={cn("grid grid-cols-1 gap-3", !enabled && "opacity-50")}>
         <Field label="Apps" hint="One app name per line — matched exactly">
           <textarea
             rows={3}
@@ -752,8 +893,8 @@ function RedactionSection({ redaction }: { redaction: Redaction | undefined }) {
             className={inputCls}
           >
             {REDACTION_ACTIONS.map((a) => (
-              <option key={a} value={a}>
-                {a}
+              <option key={a.id} value={a.id}>
+                {a.label}
               </option>
             ))}
           </select>
