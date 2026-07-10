@@ -29,6 +29,15 @@ class SourceContext:
     host: str
 
 
+def source_enabled(settings: Settings, name: str) -> bool:
+    """Whether read source ``name`` is turned on in ``config.sources``.
+
+    Unknown names default to True so adding a source without a toggle keeps working;
+    an absent config.toml leaves every source on, i.e. today's behaviour unchanged.
+    """
+    return bool(getattr(settings.config.sources, name, True))
+
+
 def union_minutes(intervals: list[tuple[datetime, datetime]]) -> float:
     """Total minutes covered by a set of possibly-overlapping (start, end) intervals."""
     if not intervals:

@@ -15,7 +15,7 @@ from dateutil import parser as dtparser
 from ..aw.client import AW
 from ..config import Settings
 from ..schemas import DayContext
-from ..sources import SourceContext, claude_code, metrics, screen, web, window
+from ..sources import READ_SOURCES, SourceContext, claude_code, source_enabled
 
 
 def _day_bounds(day: Date) -> tuple[datetime, datetime]:
@@ -36,14 +36,20 @@ def build_day_context(
         aw=aw, settings=settings, day=day, start=start, end=end, host=settings.hostname
     )
 
-    win = window.collect(sctx)
-    domains = web.collect(sctx)
-    day_metrics = metrics.collect(sctx)
-    screen_excerpts = screen.collect(sctx)
+    # Each read source respects its config.sources toggle: a disabled source
+    # contributes its empty default (absent from the day) rather than erroring.
+    collected = {
+        src.name: src.collect(sctx) if source_enabled(settings, src.name) else src.default()
+        for src in READ_SOURCES
+    }
+    win = collected["window"]
+    domains = collected["web"]
+    day_metrics = collected["metrics"]
+    screen_excerpts = collected["screen"]
 
     claude_sessions = []
     claude_code_minutes = 0.0
-    if include_claude_sessions:
+    if include_claude_sessions and source_enabled(settings, "claude_code"):
         claude_sessions, claude_code_minutes = claude_code.collect(sctx)
 
     as_of = None
