@@ -1,0 +1,50 @@
+# Mosaic configuration (OPTIONAL).
+#
+# Copy to ~/.config/mosaic/config.toml and edit. This file lives next to
+# mosaic.env and redaction.toml. If it is absent, Mosaic runs on the exact
+# defaults shown below — zero-config works out of the box.
+#
+# Precedence for the LLM provider/model: env vars (MOSAIC_LLM_PROVIDER /
+# MOSAIC_LLM_MODEL) and mosaic.env WIN. The [llm] section below only applies
+# when neither of those set a value. All other sections override the built-in
+# defaults. Every key is optional; omit any you don't want to change.
+
+[capture.screen]
+enabled = true            # periodic screenshots + OCR into the timeline
+interval_seconds = 60     # seconds between screen captures
+retention_days = 30       # days to keep captured screenshots before pruning
+ocr_lang = "eng"          # tesseract language code for OCR
+max_ocr_chars = 3000      # cap OCR text stored per screenshot
+resize_width = 1280       # downscale captures to this width before OCR
+
+# Experimental, ships disabled — enable at your own risk.
+[capture.audio]
+enabled = false           # periodic mic capture + local whisper transcription
+interval_seconds = 300    # seconds between audio captures
+whisper_model = "small"   # whisper model size
+
+# Experimental, ships disabled.
+[capture.webcam]
+enabled = false           # periodic webcam snapshots
+interval_seconds = 900    # seconds between webcam captures
+
+# Per-source read toggles — turn any input off without uninstalling anything.
+[sources]
+window = true             # ActivityWatch window/app activity
+web = true                # browser URL/domain activity
+claude_code = true        # Claude Code session activity
+metrics = true            # derived focus/switch metrics
+screen = true             # screenshot/OCR source
+
+[coaching]
+deep_session_min = 25.0        # minutes of uninterrupted work counted as "deep"
+switch_ceiling_per_hour = 30.0 # context switches/hour treated as the busy ceiling
+orchestration_discount = 0.7   # weight discount for orchestration-style switching
+
+[nudge]
+hour = 13                 # local hour (0-23) to send the daily nudge
+min_active_minutes = 30.0 # skip the nudge below this much active time
+
+[llm]
+provider = ""             # blank = keep Settings default (env / mosaic.env win)
+model = ""                # blank = use the provider profile's default model

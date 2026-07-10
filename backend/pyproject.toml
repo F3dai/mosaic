@@ -15,6 +15,7 @@ dependencies = [
     "python-dateutil>=2.9",
     "pillow>=10",
     "mss>=9",
+    "tomlkit>=0.13",
 ]
 
 [project.scripts]

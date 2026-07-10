@@ -9,7 +9,8 @@ from __future__ import annotations
 import os
 import socket
 import sys
-from functools import lru_cache
+import tomllib
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -24,6 +25,7 @@ def _xdg(env: str, default: Path) -> Path:
 DATA_DIR = _xdg("XDG_DATA_HOME", Path.home() / ".local" / "share") / "mosaic"
 CONFIG_DIR = _xdg("XDG_CONFIG_HOME", Path.home() / ".config") / "mosaic"
 ENV_FILE = CONFIG_DIR / "mosaic.env"
+CONFIG_FILE = CONFIG_DIR / "config.toml"
 
 
 _warned_missing_env = False
@@ -44,6 +46,96 @@ def load_env_file(path: Path = ENV_FILE) -> None:
             continue
         key, _, value = line.partition("=")
         os.environ.setdefault(key.strip(), value.strip())
+
+
+# --- Optional nested config (~/.config/mosaic/config.toml) --------------------
+# Every default below MUST equal today's hardcoded behaviour: an absent
+# config.toml (or absent section/key) leaves the app running exactly as before.
+
+
+class ScreenCaptureConfig(BaseModel):
+    enabled: bool = True
+    interval_seconds: int = 60
+    retention_days: int = 30
+    ocr_lang: str = "eng"
+    max_ocr_chars: int = 3000
+    resize_width: int = 1280
+
+
+class AudioCaptureConfig(BaseModel):
+    enabled: bool = False
+    interval_seconds: int = 300
+    whisper_model: str = "small"
+
+
+class WebcamCaptureConfig(BaseModel):
+    enabled: bool = False
+    interval_seconds: int = 900
+
+
+class CaptureConfig(BaseModel):
+    screen: ScreenCaptureConfig = ScreenCaptureConfig()
+    audio: AudioCaptureConfig = AudioCaptureConfig()
+    webcam: WebcamCaptureConfig = WebcamCaptureConfig()
+
+
+class SourcesConfig(BaseModel):
+    """Per-source read toggles."""
+
+    window: bool = True
+    web: bool = True
+    claude_code: bool = True
+    metrics: bool = True
+    screen: bool = True
+
+
+class CoachingConfig(BaseModel):
+    deep_session_min: float = 25.0
+    switch_ceiling_per_hour: float = 30.0
+    orchestration_discount: float = 0.7
+
+
+class NudgeConfig(BaseModel):
+    hour: int = 13
+    min_active_minutes: float = 30.0
+
+
+class LLMConfig(BaseModel):
+    provider: str = ""  # blank = use existing Settings.llm_provider default
+    model: str = ""
+
+
+class MosaicConfig(BaseModel):
+    capture: CaptureConfig = CaptureConfig()
+    sources: SourcesConfig = SourcesConfig()
+    coaching: CoachingConfig = CoachingConfig()
+    nudge: NudgeConfig = NudgeConfig()
+    llm: LLMConfig = LLMConfig()
+
+
+_warned_bad_config = False
+
+
+def load_config_file(path: Path = CONFIG_FILE) -> MosaicConfig:
+    """Load config.toml into a MosaicConfig; missing/malformed -> defaults.
+
+    A missing file or missing section/key falls back to the documented default.
+    Malformed TOML (or a value that fails validation) warns once to stderr and
+    yields all-defaults so the app never crashes on a bad config.
+    """
+    global _warned_bad_config
+    if not path.exists():
+        return MosaicConfig()
+    try:
+        with path.open("rb") as fh:
+            data = tomllib.load(fh)
+        return MosaicConfig.model_validate(data)
+    except Exception as exc:  # noqa: BLE001 — never crash on a bad config
+        if not _warned_bad_config:
+            _warned_bad_config = True
+            print(f"mosaic: could not read {path} ({exc}) — using config defaults",
+                  file=sys.stderr)
+        return MosaicConfig()
 
 
 class ProviderProfile(BaseModel):
@@ -91,6 +183,11 @@ class Settings(BaseSettings):
     # Privacy: include a few example window titles to aid project reconstruction?
     send_title_samples: bool = False
 
+    @cached_property
+    def config(self) -> MosaicConfig:
+        """Nested config from ~/.config/mosaic/config.toml (cached per instance)."""
+        return load_config_file()
+
     def profiles(self) -> dict[str, ProviderProfile]:
         return {
             "openrouter": ProviderProfile(
@@ -137,4 +234,12 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     load_env_file()
-    return Settings()
+    settings = Settings()
+    # config.toml [llm] applies only when env / mosaic.env didn't set a provider
+    # (load_env_file() has already copied mosaic.env into os.environ). Env wins.
+    llm = settings.config.llm
+    if llm.provider and "MOSAIC_LLM_PROVIDER" not in os.environ:
+        settings.llm_provider = llm.provider
+    if llm.model and "MOSAIC_LLM_MODEL" not in os.environ:
+        settings.llm_model = llm.model
+    return settings
