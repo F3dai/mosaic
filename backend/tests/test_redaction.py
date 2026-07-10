@@ -32,3 +32,15 @@ def test_title_samples_withheld_by_default():
     out, _ = scrub(_ctx(), Denylist())
     code = [a for a in out.apps if a.app == "Code"][0]
     assert code.title_samples == []  # send_title_samples defaults to False
+
+
+def test_disabled_denylist_is_a_noop():
+    # Master toggle off: nothing is filtered even with matching rules present.
+    dl = Denylist(enabled=False, default_action="drop", apps=["keepassxc"],
+                  url_domains=["mail.google.com"], title_regex=["(?i)password"])
+    ctx = _ctx()
+    out, audit = scrub(ctx, dl)
+    assert out is ctx  # unchanged context returned as-is
+    assert [a.app for a in out.apps] == ["KeePassXC", "Code"]
+    assert [d.domain for d in out.domains] == ["mail.google.com", "github.com"]
+    assert audit.dropped == 0 and audit.masked == 0

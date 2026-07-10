@@ -391,9 +391,11 @@ def get_redaction() -> dict:
     return {
         "redaction": denylist.model_dump(mode="json"),
         "path": str(s.redaction_path),
+        # Whether the redaction.toml file is present on disk.
         "exists": exists,
-        # When absent, redaction is disabled and titles/apps/domains go unfiltered.
-        "enabled": exists,
+        # Effective state: filtering only happens when the file exists AND the
+        # master toggle is on. When inactive, titles/apps/domains go unfiltered.
+        "active": exists and denylist.enabled,
     }
 
 
@@ -408,8 +410,94 @@ def put_redaction(body: dict) -> dict:
         "redaction": denylist.model_dump(mode="json"),
         "path": str(s.redaction_path),
         "exists": True,
-        "enabled": True,
+        "active": denylist.enabled,
     }
+
+
+# ---------------------------------------------------------------------------
+# LLM provider introspection + connectivity check (drives the Settings UI).
+# ---------------------------------------------------------------------------
+
+# Curated display suggestions for OpenRouter; the UI also accepts a custom slug.
+_OPENROUTER_MODELS = [
+    "anthropic/claude-opus-4-8",
+    "anthropic/claude-sonnet-5",
+    "google/gemini-3.5-flash",
+    "google/gemini-3-flash",
+]
+_CLAUDE_CODE_MODELS = ["sonnet", "opus", "haiku"]
+_OLLAMA_FALLBACK = ["qwen3:8b", "llama3.1:8b"]
+
+
+def _ollama_models(base_url: str | None) -> list[str]:
+    """Best-effort list of locally-installed ollama models; static fallback on any error."""
+    import httpx
+
+    # base_url is the OpenAI-compatible endpoint (…/v1); derive the ollama host root.
+    root = (base_url or "http://127.0.0.1:11434/v1").rstrip("/")
+    if root.endswith("/v1"):
+        root = root[: -len("/v1")]
+    try:
+        r = httpx.get(f"{root}/api/tags", timeout=1.5)
+        r.raise_for_status()
+        names = [m["name"] for m in r.json().get("models", []) if m.get("name")]
+        return names or _OLLAMA_FALLBACK
+    except Exception:  # noqa: BLE001 — never hang or fail this endpoint
+        return _OLLAMA_FALLBACK
+
+
+@app.get("/api/llm/models")
+def llm_models() -> dict:
+    """Selectable model names per provider (curated for cloud, dynamic for ollama)."""
+    s = get_settings()
+    ollama_base = s.profiles().get("ollama").base_url if "ollama" in s.profiles() else None
+    return {
+        "providers": {
+            "openrouter": _OPENROUTER_MODELS,
+            "ollama": _ollama_models(ollama_base),
+            "claude_code": _CLAUDE_CODE_MODELS,
+            "mock": ["mock"],
+        }
+    }
+
+
+class LLMTest(BaseModel):
+    provider: str | None = None
+    model: str | None = None
+
+
+@app.post("/api/llm/test")
+def llm_test(body: LLMTest) -> dict:
+    """Minimal connectivity check against a provider; never raises (ok=false on error)."""
+    from ..coaching.llm import LLMClient
+
+    s = get_settings()
+    try:
+        profile = s.active_profile(body.provider)
+    except ValueError as exc:
+        return {"ok": False, "provider": body.provider or s.llm_provider,
+                "model": body.model or "", "detail": str(exc)[:300]}
+    if body.model:
+        profile = profile.model_copy(update={"model": body.model})
+
+    try:
+        reply = LLMClient(profile).complete_text(
+            system="Reply with the single word: ok", user="ping", max_tokens=16
+        )
+        detail = "Connected."
+        snippet = (reply or "").strip()[:60]
+        if snippet:
+            detail = f"Connected. ({snippet})"
+        return {"ok": True, "provider": profile.name, "model": profile.model, "detail": detail}
+    except Exception as exc:  # noqa: BLE001 — endpoint must never raise (LLMError included)
+        detail = str(exc).strip()[:300]
+        low = detail.lower()
+        if profile.name == "claude_code" and any(
+            k in low for k in ("login", "auth", "unauthor", "not logged", "sign in", "credential")
+        ):
+            detail += (" — Run `claude login` in a terminal to sign in to your "
+                       "Claude subscription.")
+        return {"ok": False, "provider": profile.name, "model": profile.model, "detail": detail}
 
 
 # ---------------------------------------------------------------------------

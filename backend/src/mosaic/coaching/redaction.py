@@ -21,6 +21,7 @@ REDACTED = "[redacted]"
 
 
 class Denylist(BaseModel):
+    enabled: bool = True
     default_action: Literal["drop", "mask"] = "drop"
     apps: list[str] = Field(default_factory=list)
     title_regex: list[str] = Field(default_factory=list)
@@ -65,6 +66,8 @@ def scrub(
     ctx: DayContext, dl: Denylist, *, send_title_samples: bool = False
 ) -> tuple[DayContext, RedactionAudit]:
     """Return a scrubbed copy of ctx plus an audit of what was removed."""
+    if not dl.enabled:
+        return ctx, RedactionAudit()
     patterns = [re.compile(p) for p in dl.title_regex]
     audit = RedactionAudit()
     out = ctx.model_copy(deep=True)
