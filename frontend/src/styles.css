@@ -210,6 +210,38 @@ button { font-family: inherit; cursor: pointer; }
   border-radius: var(--radius);
 }
 
+/* ---- Draggable dashboard grid (react-grid-layout) ------------------------- */
+
+/* Drop-target preview while dragging/resizing */
+.react-grid-item.react-grid-placeholder {
+  background: var(--primary);
+  opacity: 0.12;
+  border-radius: var(--radius);
+}
+
+/* Smooth motion for non-dragged items; the dragged one moves 1:1 */
+.react-grid-item.cssTransforms {
+  transition-property: transform, width, height;
+}
+.react-grid-item.resizing,
+.react-grid-item.react-draggable-dragging {
+  transition: none;
+  z-index: 20;
+}
+
+/* Replace the default corner nub with a subtle, theme-matched handle */
+.react-grid-item > .react-resizable-handle {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.react-grid-item:hover > .react-resizable-handle {
+  opacity: 0.55;
+}
+.react-grid-item > .react-resizable-handle::after {
+  border-right-color: var(--muted-foreground);
+  border-bottom-color: var(--muted-foreground);
+}
+
 /* ---- Misc ----------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
