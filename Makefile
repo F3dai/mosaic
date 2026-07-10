@@ -39,3 +39,7 @@ serve:                ## run the FastAPI backend on :6969
 
 fmt:                  ## format + lint
 	cd backend && uv run ruff check --fix . && uv run ruff format .
+
+shots:                ## capture dashboard screenshots into docs/images/ (use a SEEDED instance — see docs/images/README.md)
+	cd tools/visual && npm install --silent && npx playwright install chromium >/dev/null 2>&1 || true
+	cd tools/visual && node shot-views.mjs $(BASE)
