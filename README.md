@@ -1,99 +1,167 @@
 # Mosaic
 
 A local-first personal intelligence system: it captures what you do on your computer
-onto one unified local timeline (ActivityWatch) and runs an LLM **coaching layer** over
-it — a daily narrative, task → project reconstruction, and a ranked list of
-**automation candidates** (repeated workflows worth scripting).
+onto one unified local timeline (ActivityWatch) and runs an LLM **coaching loop** over
+it — you state a plan for the day, the evening coach judges the day against it and
+issues **one** concrete recommendation, and a weekly review picks one change for next
+week. Capture and storage are 100% local; only the coaching step talks to a model,
+and only after a redaction pass (see [Privacy](#privacy)).
 
-Capture and storage are 100% local. Only the coaching step calls out to a model, and
-only after a redaction pass (see [Privacy](#privacy)).
+## Features (v2)
 
-## Status — Phase 1 (laptop only, Arch/KDE/Wayland)
-
-| Piece | State |
-|---|---|
-| Store: `aw-server-rust` on 127.0.0.1:5600 (systemd user service) | ✅ live |
-| Wayland window+AFK capture: `aw-awatcher` | ✅ live |
-| Chrome tab capture: `aw-watcher-web` extension | ✅ connected |
-| Custom-metric ingestion (`mosaic metric`) | ✅ |
-| Coaching: Gemini 3.5 Flash via OpenRouter (default), Ollama / mock fallbacks | ✅ |
-| FastAPI backend (`:8000`) | ✅ |
-| React dashboard (`:5173`) | ⏳ in progress |
-| Screenpipe (rich screen/OCR capture) | deferred (optional) |
-
-## Quickstart
-
-```bash
-make setup            # uv sync (backend, Python 3.12) + npm install (frontend)
-make doctor           # health checklist: AW, Ollama, OpenRouter key
-
-# Dev loop — no real data or cloud spend needed:
-make seed             # inject a synthetic day into the testing store (5666)
-make test             # hermetic test suite (mock provider)
-make verify           # seed + a coaching pass over it (mock)
-
-# Real coaching over your actual day:
-make coach PROVIDER=openrouter      # or: uv run mosaic coach run --date today --provider openrouter
-
-# Run the app:
-make serve                          # FastAPI on :8000
-cd frontend && npm run dev          # dashboard on :5173 (proxies /api -> :8000)
-```
-
-The store + watchers run as **systemd user services** (`mosaic-aw-server`, `mosaic-awatcher`)
-and start on login; `aw-qt` is masked so it doesn't fight them. A nightly coaching run can be
-enabled with `mosaic-coach.timer`.
-
-## CLI
-
-```
-mosaic doctor                                  # health checklist
-mosaic seed [--date today] [--url ...]         # synthetic data -> testing store
-mosaic metric define mood --type scale --min 1 --max 5 --prompt "Mood?"
-mosaic metric log mood 4 --note "..."          # see docs/add-a-metric.md
-mosaic metric list
-mosaic coach run --date today [--provider openrouter|ollama|mock] [--dry-run]
-mosaic serve [--port 8000]
-```
-
-`--dry-run` prints the redacted DayContext that *would* be sent to the model — no LLM call.
+- **Day plans** — `mosaic plan set "ship risks proto; 2 sourcing emails"`; the coach scores the day against your stated priorities.
+- **One-recommendation commitments** — each evening run emits a single recommendation; the next run checks whether you kept it.
+- **Weekly review** — `mosaic coach run --horizon week` (or the Sunday timer) reviews the last 7 days and proposes one change.
+- **Deterministic focus score** — computed in code from the timeline, not by LLM vibes; components are exposed for explainability.
+- **Automation backlog** — repeated workflows the coach spots persist across days; `mosaic automate build <key>` has the LLM draft a real script (saved for review, never executed).
+- **Midday nudge** — a 13:00 desktop notification comparing hours-so-far against today's plan.
+- **Screenshot capture + OCR** — optional `mosaic capture` watcher feeds screen text into ActivityWatch; the dashboard has a screenshots gallery.
+- **Custom metrics** — define and log anything (`mood`, `pushups`, …) onto the same timeline.
 
 ## Architecture
 
 ```
-aw-awatcher / aw-watcher-web ─┐
-custom metrics (mosaic metric)─┼─► aw-server-rust (127.0.0.1:5600) ── unified timeline
-                               │            │
-                               │   aggregate (AQL) → redact → LLM → CoachingOutput
-                               │            │                         │
-                               │       FastAPI (:8000) ◄──────────────┘ SQLite + markdown
-                               │            │
-                               │      React dashboard (:5173)
+aw-awatcher / ActivityWatch.app ─┐
+aw-watcher-web (browser)         ├─► aw-server (127.0.0.1:5600) ── unified timeline
+mosaic capture (screen + OCR)    │            │
+custom metrics (mosaic metric)  ─┘            ▼
+                          aggregate → redact → focus score → LLM → coaching output
+                                              │                        │
+                                    FastAPI backend (127.0.0.1:6969) ◄─┘
+                                    (serves the built React SPA + /api)
+                                              │
+                                SQLite + markdown exports
+                                (~/.local/share/mosaic/)
 ```
 
 - `backend/src/mosaic/aw/` — AW read layer + AQL builders
-- `backend/src/mosaic/ingest/` — custom-metric define/log
-- `backend/src/mosaic/coaching/` — aggregate, redaction, llm (provider-agnostic), prompts, pipeline
-- `backend/src/mosaic/store/` — SQLite (runs, llm_calls, metric_defs) + markdown export
-- `backend/src/mosaic/api/` — FastAPI routes
-- `frontend/` — Vite + React + TS dashboard
+- `backend/src/mosaic/capture/` — screen capture + OCR watcher
+- `backend/src/mosaic/coaching/` — aggregate, redaction, scoring, llm (provider-agnostic), prompts, pipeline, automate
+- `backend/src/mosaic/store/` — SQLite (runs, plans, commitments, backlog, rollups) + markdown export
+- `backend/src/mosaic/api/` — FastAPI routes + static SPA serving
+- `frontend/` — Vite + React + TS dashboard (built once, served by the backend)
+- `systemd/` — Linux user units; `launchd/` — macOS LaunchAgents
+
+## Setup
+
+### Common (both platforms)
+
+```bash
+# Toolchain: uv (Python 3.12) + Node
+curl -LsSf https://astral.sh/uv/install.sh | sh    # if uv isn't installed
+
+git clone <this repo> ~/Projects/mosaic
+cd ~/Projects/mosaic/backend  && uv sync
+cd ~/Projects/mosaic/frontend && npm install && npm run build
+
+# Config
+mkdir -p ~/.config/mosaic
+touch ~/.config/mosaic/mosaic.env                  # see "LLM provider config" below
+cp ~/Projects/mosaic/config/redaction.toml.example ~/.config/mosaic/redaction.toml
+```
+
+> **Redaction is DISABLED if `~/.config/mosaic/redaction.toml` is absent** — Mosaic
+> warns and sends unfiltered app names/titles/domains to the model. Copy the example
+> file (above) to enable it.
+
+### Linux (Arch)
+
+```bash
+sudo pacman -S activitywatch grim tesseract tesseract-data-eng
+yay -S aw-awatcher            # Wayland window+AFK watcher
+```
+
+Then install the systemd user units (backend, watchers, screen capture, and the
+coach/nudge/weekly timers) — see [`systemd/README.md`](systemd/README.md). It also
+covers masking `aw-qt` so it doesn't fight the services.
+
+### macOS
+
+```bash
+brew install --cask activitywatch   # bundles aw-server + window/AFK watchers
+brew install tesseract              # OCR for screen capture
+```
+
+Start ActivityWatch.app once (add it to Login Items), then install the LaunchAgents —
+see [`launchd/README.md`](launchd/README.md). Note: screen capture needs the macOS
+**Screen Recording** permission (System Settings → Privacy & Security → Screen
+Recording) for the process that hosts it; without it captures are skipped with a
+warning.
+
+### LLM provider config (`~/.config/mosaic/mosaic.env`)
+
+Settings are env vars with the `MOSAIC_` prefix; `mosaic.env` also carries
+non-prefixed secrets. `MOSAIC_LLM_PROVIDER` selects one of four profiles
+(default: `openrouter`):
+
+| Provider | What it uses | Needs |
+|---|---|---|
+| `claude_code` | headless `claude -p` via your Claude Code login (`~/.claude`) — no API key, no per-token billing | `claude` CLI installed and logged in |
+| `openrouter` | OpenAI-compatible API, `google/gemini-3.5-flash` | `OPENROUTER_API_KEY` (optional `OPENROUTER_BASE_URL`) |
+| `ollama` | local `qwen3:8b` on 127.0.0.1:11434 — zero cloud egress | Ollama running |
+| `mock` | canned output for tests/dev | nothing |
+
+```bash
+# ~/.config/mosaic/mosaic.env (chmod 600)
+MOSAIC_LLM_PROVIDER=claude_code
+# MOSAIC_LLM_MODEL=sonnet            # optional: override the profile's model
+# OPENROUTER_API_KEY=sk-or-...       # only for the openrouter profile
+```
+
+Other useful settings: `MOSAIC_AW_URL` (default `http://127.0.0.1:5600`),
+`MOSAIC_SEND_TITLE_SAMPLES` (include sample window titles in prompts; default false).
+
+## Daily use
+
+Dashboard: **http://127.0.0.1:6969** (the backend serves the built SPA — no separate
+dev server). Timers handle the evening coach run (23:30), midday nudge (13:00), and
+weekly review (Sunday 18:00); everything is also available from the CLI
+(`cd backend && uv run mosaic ...`, or just `mosaic ...` inside the venv):
+
+```
+mosaic doctor                                   # health checklist (AW, Ollama, keys)
+mosaic plan set "ship risks proto; 2 emails"    # semicolon-separated priorities
+mosaic plan show [--date today]
+mosaic coach run [--date today] [--horizon day|week]
+                 [--provider claude_code|openrouter|ollama|mock] [--dry-run]
+mosaic nudge                                    # midday check-in now (desktop notification)
+mosaic automate list [--all]                    # persistent automation backlog
+mosaic automate build <workflow_key>            # LLM drafts a script (review before running)
+mosaic automate dismiss <workflow_key>
+mosaic rollup [--days 30]                       # (re)compute day-summary rollups for stats/trends
+mosaic metric define mood --type scale --min 1 --max 5 --prompt "Mood?"
+mosaic metric log mood 4 --note "..."           # see docs/add-a-metric.md
+mosaic metric list
+mosaic capture [--interval 60]                  # screen capture watcher (usually via service)
+mosaic seed [--date today] [--days 1]           # synthetic data -> testing store (5666)
+mosaic serve [--port 6969]                      # run the backend in the foreground
+```
+
+`mosaic coach run --dry-run` prints the redacted DayContext that *would* be sent to
+the model — no LLM call.
+
+Dev shortcuts (see `Makefile`): `make setup`, `make test`, `make seed`,
+`make verify` (seed + mock coaching pass), `make coach PROVIDER=...`, `make serve`.
 
 ## Data locations
 
 | What | Where |
 |---|---|
-| ActivityWatch DB | `~/.local/share/activitywatch/aw-server-rust/` |
-| Mosaic DB (runs, metrics, LLM traces) | `~/.local/share/mosaic/mosaic.db` |
+| ActivityWatch DB | `~/.local/share/activitywatch/` |
+| Mosaic DB (runs, plans, commitments, backlog, rollups, metrics) | `~/.local/share/mosaic/mosaic.db` |
 | Daily markdown exports | `~/.local/share/mosaic/exports/<date>.md` |
+| LLM call traces | `~/.local/share/mosaic/llm/` |
+| Screenshots | `~/.local/share/mosaic/screenshots/` |
+| Drafted automation scripts | `~/.local/share/mosaic/automations/` |
 | Secrets + config | `~/.config/mosaic/mosaic.env`, `~/.config/mosaic/redaction.toml` |
-| systemd user units | `~/.config/systemd/user/mosaic-*` |
-| aw-qt mask | `~/.config/autostart/aw-qt.desktop` |
+| Service units | `~/.config/systemd/user/mosaic-*` (Linux), `~/Library/LaunchAgents/ai.mosaic.*` (macOS) |
 
 ## Privacy
 
-- **Everything binds to localhost** (AW 5600, backend 8000, Ollama 11434). Nothing listens on the network. AW has no auth, so localhost-only is the security boundary — never bind `0.0.0.0`.
-- **Capture + storage never leave the machine.**
-- **The coaching step is the only egress.** By default it sends a *redacted, aggregated* DayContext (app names, AFK-filtered timeline blocks with titles, browser domains, your logged metrics) to **Gemini 3.5 Flash via OpenRouter**. Window/tab **titles are included** by default because they drive project reconstruction — sensitive ones are filtered by the denylist.
-- **Redaction denylist:** `~/.config/mosaic/redaction.toml` (`apps`, `title_regex`, `url_domains`; `drop` or `mask`) is applied *after aggregation, before any prompt or network call*. Verify with `mosaic coach run --dry-run`.
-- **Want zero cloud egress?** Run coaching fully locally: `mosaic coach run --provider ollama` (uses `qwen3:8b` on your machine), or set `MOSAIC_LLM_PROVIDER=ollama`.
-- The OpenRouter key lives only in `~/.config/mosaic/mosaic.env` (chmod 600), never in the repo.
+- **Everything binds to localhost** (AW 5600, backend 6969, Ollama 11434). Nothing listens on the network. AW has no auth, so localhost-only is the security boundary — never bind `0.0.0.0`.
+- **Capture + storage never leave the machine.** Screenshots and OCR text stay local.
+- **The coaching step is the only egress.** It sends a *redacted, aggregated* DayContext (app names, AFK-filtered timeline blocks, browser domains, your logged metrics) to whichever provider you configured. Window titles are only sampled into prompts if `MOSAIC_SEND_TITLE_SAMPLES` is enabled.
+- **Redaction denylist:** `~/.config/mosaic/redaction.toml` (`apps`, `title_regex`, `url_domains`; `drop` or `mask`) is applied *after aggregation, before any prompt or network call*. If the file is missing, redaction is **disabled** and Mosaic warns on every run. Verify with `mosaic coach run --dry-run`.
+- **Want zero cloud egress?** `MOSAIC_LLM_PROVIDER=ollama` runs coaching fully locally; `claude_code` keeps traffic within your existing Claude Code session.
+- **Automation scripts are never executed by Mosaic** — `automate build` writes them to disk for your review.
+- API keys live only in `~/.config/mosaic/mosaic.env` (chmod 600), never in the repo.
