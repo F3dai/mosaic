@@ -15,13 +15,28 @@ warn() { printf '  \033[33m•\033[0m %s\n' "$1"; }
 err()  { printf '  \033[31m✗\033[0m %s\n' "$1"; }
 step() { printf '\n\033[1m▶ %s\033[0m\n' "$1"; }
 
+# --dry-run / --test: exercise the full flow against a throwaway config/data dir,
+# force the mock provider (no sign-in), and skip installing/enabling services —
+# so it never touches your real ~/.config/mosaic or running units.
+DRYRUN=0
+for a in "$@"; do case "$a" in --dry-run|--test) DRYRUN=1 ;; esac; done
+
 case "$(uname -s)" in
   Linux)  OS=linux ;;
   Darwin) OS=mac ;;
   *)      OS=other ;;
 esac
 
-bold "Mosaic setup ($OS)"
+if [ "$DRYRUN" -eq 1 ]; then
+  export XDG_CONFIG_HOME="$(mktemp -d)"
+  export XDG_DATA_HOME="$(mktemp -d)"
+  bold "Mosaic setup — TEST MODE ($OS)"
+  warn "config → $XDG_CONFIG_HOME/mosaic"
+  warn "data   → $XDG_DATA_HOME/mosaic"
+  warn "no services enabled, no sign-in — your real install is untouched"
+else
+  bold "Mosaic setup ($OS)"
+fi
 
 # --- 1. Prerequisites ------------------------------------------------------
 step "Checking prerequisites"
@@ -47,8 +62,12 @@ step "Building the dashboard (npm)"
 ( cd frontend && npm install && npm run build ) && ok "frontend built"
 
 # --- 3. Config scaffolding (interactive provider pick) ---------------------
-step "Configuring ~/.config/mosaic"
-( cd backend && uv run mosaic init )
+step "Configuring ${XDG_CONFIG_HOME:-$HOME/.config}/mosaic"
+if [ "$DRYRUN" -eq 1 ]; then
+  ( cd backend && uv run mosaic init --provider mock )
+else
+  ( cd backend && uv run mosaic init )
+fi
 
 PROVIDER="$(sed -n 's/^MOSAIC_LLM_PROVIDER=//p' "${XDG_CONFIG_HOME:-$HOME/.config}/mosaic/mosaic.env" 2>/dev/null | tail -1)"
 
@@ -81,7 +100,9 @@ fi
 
 # --- 6. Background services ------------------------------------------------
 step "Background services"
-if [ "$OS" = linux ] && command -v systemctl >/dev/null 2>&1; then
+if [ "$DRYRUN" -eq 1 ]; then
+  warn "test mode — not installing or enabling any services"
+elif [ "$OS" = linux ] && command -v systemctl >/dev/null 2>&1; then
   mkdir -p "$HOME/.config/systemd/user"
   cp systemd/mosaic-*.service systemd/mosaic-*.timer "$HOME/.config/systemd/user/" 2>/dev/null || true
   systemctl --user daemon-reload
@@ -102,4 +123,9 @@ step "Health check"
 ( cd backend && uv run mosaic doctor )
 
 printf '\n'
-bold "Done. Open the dashboard:  http://127.0.0.1:6969"
+if [ "$DRYRUN" -eq 1 ]; then
+  bold "Test run complete — real install untouched."
+  warn "inspect the throwaway config at $XDG_CONFIG_HOME/mosaic, then: rm -rf $XDG_CONFIG_HOME $XDG_DATA_HOME"
+else
+  bold "Done. Open the dashboard:  http://127.0.0.1:6969"
+fi

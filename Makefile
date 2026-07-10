@@ -3,10 +3,13 @@ TEST_AW := http://127.0.0.1:5666
 AW_RUST := /opt/activitywatch/aw-server-rust/aw-server-rust
 PROVIDER ?= mock
 
-.PHONY: install setup test seed test-server-up doctor coach serve fmt verify
+.PHONY: install install-test setup test seed test-server-up doctor coach serve fmt verify
 
 install:              ## one-command setup: deps, build, config, sign-in, services
 	./scripts/install.sh
+
+install-test:         ## dry-run the installer in a throwaway dir (no impact on your setup)
+	./scripts/install.sh --dry-run
 
 setup:                ## install backend deps (uv) and frontend deps (npm) only
 	cd backend && uv sync
