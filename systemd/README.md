@@ -3,6 +3,8 @@
 Versioned copies of the user services that run Mosaic's capture + nightly coaching.
 Paths assume user `sev`, home `/home/sev`, project at `~/Projects/mosaic` — adjust if different.
 
+On macOS, use the LaunchAgents in [`../launchd/README.md`](../launchd/README.md) instead.
+
 ## Install
 
 ```bash

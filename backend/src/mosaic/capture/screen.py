@@ -1,8 +1,9 @@
-"""Screen capture pipeline: spectacle screenshot → tesseract OCR → ActivityWatch.
+"""Screen capture pipeline: screenshot → tesseract OCR → ActivityWatch.
 
 Design goals:
 - Minimal battery impact: 60s interval, skip when AFK, skip when screen unchanged
-- KDE Plasma Wayland: uses spectacle (grim requires wlroots, not supported by KWin)
+- Wayland: grim (wlroots) then spectacle (KDE Plasma — KWin lacks zwlr-screencopy)
+- macOS / X11: mss (pure-Python, no external tool)
 - All data stays local: screenshots saved to ~/.local/share/mosaic/screenshots/,
   events (with image path + OCR text) written to ActivityWatch bucket mosaic-screen_<host>
 """
@@ -11,7 +12,9 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -24,13 +27,24 @@ log = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Screenshot (spectacle for KDE, grim for wlroots compositors)
+# Screenshot backends (Wayland: grim/spectacle subprocess chain; else: mss)
 # ---------------------------------------------------------------------------
 
-def _screenshot() -> bytes | None:
-    """Capture the full screen as image bytes.
+# Detected once per process; warn once instead of looping silently when broken.
+_backend: str | None = None
+_warned_capture = False
 
-    Tries grim first (Sway, Hyprland), then spectacle (KDE Plasma).
+
+def _detect_backend() -> str:
+    """Pick the capture backend once at startup: 'wayland' or 'mss'."""
+    if os.environ.get("XDG_SESSION_TYPE") == "wayland" or os.environ.get("WAYLAND_DISPLAY"):
+        return "wayland"
+    return "mss"  # macOS, X11
+
+
+def _screenshot_wayland() -> bytes | None:
+    """Capture via grim (Sway, Hyprland), then spectacle (KDE Plasma).
+
     KWin doesn't expose zwlr-screencopy so grim always fails there.
     """
     # --- grim (wlroots) ---
@@ -60,11 +74,58 @@ def _screenshot() -> bytes | None:
         finally:
             Path(tmp).unlink(missing_ok=True)
     except FileNotFoundError:
-        log.debug("No screenshot tool found — install spectacle (KDE) or grim (wlroots)")
+        log.debug("spectacle not found")
     except subprocess.TimeoutExpired:
         log.warning("spectacle timed out")
 
     return None
+
+
+def _screenshot_mss() -> bytes | None:
+    """Capture via mss (macOS, X11). Returns JPEG bytes or None."""
+    try:
+        import io
+        import mss
+        from PIL import Image
+        with mss.mss() as sct:
+            grab = sct.grab(sct.monitors[1])
+        img = Image.frombytes("RGB", grab.size, grab.bgra, "raw", "BGRX")
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=75)
+        return buf.getvalue()
+    except Exception as e:
+        log.debug("mss capture error: %s", e)
+        return None
+
+
+def _screenshot() -> bytes | None:
+    """Capture the full screen as image bytes via the detected backend."""
+    global _backend, _warned_capture
+    if _backend is None:
+        _backend = _detect_backend()
+
+    img = _screenshot_wayland() if _backend == "wayland" else _screenshot_mss()
+
+    if img is None and not _warned_capture:
+        _warned_capture = True
+        if _backend == "wayland":
+            log.warning(
+                "Screenshot failed — no working Wayland capture tool. Install spectacle "
+                "(KDE: sudo pacman -S spectacle) or grim (wlroots: sudo pacman -S grim). "
+                "Captures will be skipped until one works."
+            )
+        elif sys.platform == "darwin":
+            log.warning(
+                "Screenshot via mss failed — grant Screen Recording permission to this "
+                "process (System Settings → Privacy & Security → Screen Recording) and "
+                "check that mss is installed (uv sync). Captures will be skipped."
+            )
+        else:
+            log.warning(
+                "Screenshot via mss failed — check that mss is installed (uv sync) and a "
+                "display is available. Captures will be skipped."
+            )
+    return img
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +133,7 @@ def _screenshot() -> bytes | None:
 # ---------------------------------------------------------------------------
 
 def _save_to_disk(img_bytes: bytes, ts: datetime) -> str | None:
-    """Save screenshot as 800px-wide JPEG. Returns 'YYYY-MM-DD/HH-MM-SS.jpg' or None."""
+    """Save screenshot as 1280px-wide JPEG. Returns 'YYYY-MM-DD/HH-MM-SS.jpg' or None."""
     try:
         from PIL import Image
         import io
@@ -116,7 +177,9 @@ def _ocr(image_bytes: bytes) -> str:
         finally:
             Path(tmp).unlink(missing_ok=True)
     except FileNotFoundError:
-        log.debug("tesseract not found — install with: sudo pacman -S tesseract tesseract-data-eng")
+        hint = ("brew install tesseract" if sys.platform == "darwin"
+                else "sudo pacman -S tesseract tesseract-data-eng")
+        log.debug("tesseract not found — install with: %s", hint)
     except Exception as e:
         log.debug("OCR error: %s", e)
     return ""

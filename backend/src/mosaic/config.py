@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import socket
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,9 +26,17 @@ CONFIG_DIR = _xdg("XDG_CONFIG_HOME", Path.home() / ".config") / "mosaic"
 ENV_FILE = CONFIG_DIR / "mosaic.env"
 
 
+_warned_missing_env = False
+
+
 def load_env_file(path: Path = ENV_FILE) -> None:
     """Load KEY=VALUE lines from mosaic.env into os.environ (without overriding)."""
+    global _warned_missing_env
     if not path.exists():
+        if not _warned_missing_env:
+            _warned_missing_env = True
+            print(f"mosaic: {path} not found — running on defaults "
+                  "(no LLM provider keys loaded)", file=sys.stderr)
         return
     for raw in path.read_text().splitlines():
         line = raw.strip()

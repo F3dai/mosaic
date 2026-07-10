@@ -7,6 +7,7 @@ apps, window titles, and domains matched by ``~/.config/mosaic/redaction.toml``.
 from __future__ import annotations
 
 import re
+import sys
 import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
@@ -31,8 +32,17 @@ class RedactionAudit(BaseModel):
     masked: int = 0
 
 
+_warned_missing_denylist = False
+
+
 def load_denylist(path: Path) -> Denylist:
+    global _warned_missing_denylist
     if not path.exists():
+        if not _warned_missing_denylist:
+            _warned_missing_denylist = True
+            print(f"mosaic: {path} not found — redaction is DISABLED; app names, "
+                  "window titles, and domains go to the LLM unfiltered. Copy "
+                  "config/redaction.toml.example there to enable it.", file=sys.stderr)
         return Denylist()
     with path.open("rb") as fh:
         return Denylist(**tomllib.load(fh))

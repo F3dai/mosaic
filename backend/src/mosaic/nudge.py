@@ -7,7 +7,9 @@ happens at 13:00 instead of being narrated at 23:30.
 
 from __future__ import annotations
 
+import logging
 import subprocess
+import sys
 from datetime import date as Date
 
 from .aw.client import AW
@@ -15,6 +17,8 @@ from .coaching.aggregate import build_day_context
 from .coaching.scoring import compute_focus
 from .config import Settings
 from .store import repo
+
+log = logging.getLogger(__name__)
 
 # Don't nudge on an idle day (weekend, holiday, machine barely touched).
 _MIN_ACTIVE_MINUTES = 30.0
@@ -52,18 +56,27 @@ def build_message(settings: Settings, day: Date | None = None) -> tuple[str, str
     return f"Mosaic — {total / 60:.1f}h in", "\n".join(lines)
 
 
+def _notify_cmd(summary: str, body: str) -> list[str]:
+    """Platform-appropriate desktop-notification command."""
+    if sys.platform == "darwin":
+        def esc(s: str) -> str:  # escape for the AppleScript string literal
+            return s.replace("\\", "\\\\").replace('"', '\\"')
+        script = f'display notification "{esc(body)}" with title "{esc(summary)}"'
+        return ["osascript", "-e", script]
+    return ["notify-send", "--app-name=Mosaic", "--icon=appointment-soon",
+            "--expire-time=30000", summary, body]
+
+
 def send(settings: Settings, day: Date | None = None) -> dict:
-    """Build and deliver the nudge via notify-send. Returns what happened."""
+    """Build and deliver the nudge as a desktop notification. Returns what happened."""
     msg = build_message(settings, day)
     if msg is None:
         return {"sent": False, "reason": "not enough activity yet"}
     summary, body = msg
+    cmd = _notify_cmd(summary, body)
     try:
-        subprocess.run(
-            ["notify-send", "--app-name=Mosaic", "--icon=appointment-soon",
-             "--expire-time=30000", summary, body],
-            check=True, capture_output=True, timeout=10,
-        )
+        subprocess.run(cmd, check=True, capture_output=True, timeout=10)
     except (FileNotFoundError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-        return {"sent": False, "reason": f"notify-send failed: {exc}", "summary": summary, "body": body}
+        log.warning("Desktop notification failed (%s): %s", cmd[0], exc)
+        return {"sent": False, "reason": f"{cmd[0]} failed: {exc}", "summary": summary, "body": body}
     return {"sent": True, "summary": summary, "body": body}

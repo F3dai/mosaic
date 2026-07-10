@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>ai.mosaic.backend</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/USERNAME/.local/bin/uv</string>
+		<string>run</string>
+		<string>mosaic</string>
+		<string>serve</string>
+		<string>--host</string>
+		<string>127.0.0.1</string>
+		<string>--port</string>
+		<string>6969</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/USERNAME/Projects/mosaic/backend</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<!-- claude_code provider shells out to `claude` (installed in ~/.local/bin) -->
+		<key>PATH</key>
+		<string>/Users/USERNAME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>/Users/USERNAME/Library/Logs/mosaic-backend.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/USERNAME/Library/Logs/mosaic-backend.log</string>
+</dict>
+</plist>

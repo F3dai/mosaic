@@ -9,7 +9,7 @@ computed under an older taxonomy.
 from __future__ import annotations
 
 # Bump whenever the category set or the categorize() rules change materially.
-TAXONOMY_VERSION = 2
+TAXONOMY_VERSION = 3
 
 # The canonical category set. Order is display priority (roughly value-descending).
 CATEGORIES: tuple[str, ...] = (
@@ -30,7 +30,7 @@ _APP_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Design", ("figma", "blender", "gimp", "inkscape", "krita")),
 )
 
-_BROWSER_KEYS: tuple[str, ...] = ("chrome", "chromium", "firefox", "brave", "vivaldi")
+_BROWSER_KEYS: tuple[str, ...] = ("chrome", "chromium", "firefox", "brave", "vivaldi", "safari", "arc")
 
 # Browser window-title substring → category. Checked in order; first match wins.
 _TITLE_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
