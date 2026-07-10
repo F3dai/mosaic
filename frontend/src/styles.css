@@ -107,7 +107,7 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: "Inter", "Geist", system-ui, -apple-system, sans-serif;
+  font-family: "Geist Variable", "Inter", system-ui, -apple-system, sans-serif;
   font-size: 13px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;

@@ -10,6 +10,17 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return;
+          if (/recharts|victory-vendor|d3-/.test(id)) return "recharts";
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "vendor";
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

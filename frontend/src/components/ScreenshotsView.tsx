@@ -117,7 +117,7 @@ export default function ScreenshotsView() {
   const [date, setDate] = useState(todayISO);
   const [lightbox, setLightbox] = useState<number | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["screenshots", date],
     queryFn: () => api.screenshots(date),
   });
@@ -147,6 +147,8 @@ export default function ScreenshotsView() {
       {/* grid */}
       {isLoading ? (
         <PanelSkeleton rows={4} />
+      ) : isError ? (
+        <Empty>Could not load screenshots.</Empty>
       ) : shots.length === 0 ? (
         <Empty>No screenshots captured for this day yet.</Empty>
       ) : (
