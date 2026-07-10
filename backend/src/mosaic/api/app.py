@@ -16,17 +16,17 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ..aw.client import AW
 from ..coaching.aggregate import build_day_context
 from ..taxonomy import categorize
 from ..coaching.schemas import DailyNarrative
-from ..config import get_settings
+from ..config import CONFIG_FILE, get_settings
 from ..ingest import metrics as metric_ingest
 from ..store import repo
 from ..util import category_slices, parse_day as _day
-from . import aggregates
+from . import aggregates, settings_io
 
 
 app = FastAPI(title="Mosaic", version="0.1.0")
@@ -334,6 +334,81 @@ def coach_run(body: CoachRun) -> dict:
         "model": result.model,
         "latency_ms": result.latency_ms,
         "headline": out.narrative.headline if out else None,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Settings + redaction management (localhost-only; drives the Settings UI).
+# GET returns the effective config; PUT validates + writes the TOML files, then
+# clears the get_settings cache so subsequent reads reflect the change.
+# ---------------------------------------------------------------------------
+
+
+def _reset_settings_cache() -> None:
+    """Drop the cached Settings (and its cached .config) so reads re-read TOML."""
+    try:
+        get_settings().__dict__.pop("config", None)
+    except Exception:  # noqa: BLE001
+        pass
+    get_settings.cache_clear()
+
+
+def _settings_meta() -> dict:
+    s = get_settings()
+    return {
+        "config_path": str(CONFIG_FILE),
+        "exists": CONFIG_FILE.exists(),
+        "llm_provider": s.llm_provider,
+        "llm_model": s.active_profile().model,
+    }
+
+
+@app.get("/api/settings")
+def get_settings_endpoint() -> dict:
+    s = get_settings()
+    return {"config": s.config.model_dump(mode="json"), "meta": _settings_meta()}
+
+
+@app.put("/api/settings")
+def put_settings(body: dict) -> dict:
+    """Merge a partial/full MosaicConfig-shaped payload, validate, and persist it."""
+    try:
+        new, restart_required = settings_io.write_config(body)
+    except ValidationError as exc:
+        raise HTTPException(422, exc.errors()) from exc
+    _reset_settings_cache()
+    return {
+        "config": new.model_dump(mode="json"),
+        "meta": _settings_meta(),
+        "restart_required": restart_required,
+    }
+
+
+@app.get("/api/redaction")
+def get_redaction() -> dict:
+    s = get_settings()
+    denylist, exists = settings_io.read_redaction(s.redaction_path)
+    return {
+        "redaction": denylist.model_dump(mode="json"),
+        "path": str(s.redaction_path),
+        "exists": exists,
+        # When absent, redaction is disabled and titles/apps/domains go unfiltered.
+        "enabled": exists,
+    }
+
+
+@app.put("/api/redaction")
+def put_redaction(body: dict) -> dict:
+    s = get_settings()
+    try:
+        denylist = settings_io.write_redaction(body, path=s.redaction_path)
+    except ValidationError as exc:
+        raise HTTPException(422, exc.errors()) from exc
+    return {
+        "redaction": denylist.model_dump(mode="json"),
+        "path": str(s.redaction_path),
+        "exists": True,
+        "enabled": True,
     }
 
 

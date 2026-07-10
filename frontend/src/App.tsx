@@ -9,6 +9,7 @@ import TasksView from "./components/TasksView";
 import StatsView from "./components/StatsView";
 import ScreenshotsView from "./components/ScreenshotsView";
 import AutomationView from "./components/AutomationView";
+import SettingsView from "./components/SettingsView";
 import {
   type LucideIcon,
   LayoutDashboard,
@@ -17,9 +18,17 @@ import {
   BarChart2,
   Camera,
   Zap,
+  SlidersHorizontal,
 } from "lucide-react";
 
-type View = "feed" | "calendar" | "tasks" | "stats" | "screenshots" | "automation";
+type View =
+  | "feed"
+  | "calendar"
+  | "tasks"
+  | "stats"
+  | "screenshots"
+  | "automation"
+  | "settings";
 
 const NAV: { id: View; label: string; Icon: LucideIcon }[] = [
   { id: "feed",        label: "Feed",        Icon: LayoutDashboard },
@@ -28,6 +37,7 @@ const NAV: { id: View; label: string; Icon: LucideIcon }[] = [
   { id: "stats",       label: "Stats",       Icon: BarChart2 },
   { id: "automation",  label: "Automation",  Icon: Zap },
   { id: "screenshots", label: "Screenshots", Icon: Camera },
+  { id: "settings",    label: "Settings",    Icon: SlidersHorizontal },
 ];
 
 function StatusDot() {
@@ -96,6 +106,7 @@ export default function App() {
           {view === "stats"       && <StatsView />}
           {view === "automation"  && <AutomationView />}
           {view === "screenshots" && <ScreenshotsView />}
+          {view === "settings"    && <SettingsView />}
         </main>
       </div>
     </TooltipProvider>

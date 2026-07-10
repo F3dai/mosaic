@@ -345,6 +345,99 @@ export interface BuildResult {
   draft_path: string;
 }
 
+// ---- Settings / config -----------------------------------------------------
+
+export interface ScreenCaptureConfig {
+  enabled: boolean;
+  interval_seconds: number;
+  retention_days: number;
+  ocr_lang: string;
+  max_ocr_chars: number;
+  resize_width: number;
+}
+
+export interface AudioCaptureConfig {
+  enabled: boolean;
+  interval_seconds: number;
+  whisper_model: string;
+}
+
+export interface WebcamCaptureConfig {
+  enabled: boolean;
+  interval_seconds: number;
+}
+
+export interface CaptureConfig {
+  screen: ScreenCaptureConfig;
+  audio: AudioCaptureConfig;
+  webcam: WebcamCaptureConfig;
+}
+
+export interface SourcesConfig {
+  window: boolean;
+  web: boolean;
+  claude_code: boolean;
+  metrics: boolean;
+  screen: boolean;
+}
+
+export interface CoachingConfig {
+  deep_session_min: number;
+  switch_ceiling_per_hour: number;
+  orchestration_discount: number;
+}
+
+export interface NudgeConfig {
+  hour: number;
+  min_active_minutes: number;
+}
+
+export interface LLMConfig {
+  provider: string;
+  model: string;
+}
+
+export interface SettingsMeta {
+  config_path: string;
+  exists: boolean;
+}
+
+export interface MosaicConfig {
+  capture: CaptureConfig;
+  sources: SourcesConfig;
+  coaching: CoachingConfig;
+  nudge: NudgeConfig;
+  llm: LLMConfig;
+  meta: SettingsMeta;
+}
+
+// PUT accepts a partial (nested) config; response echoes config + restart flag.
+export type SettingsUpdate = {
+  capture?: Partial<{
+    screen: Partial<ScreenCaptureConfig>;
+    audio: Partial<AudioCaptureConfig>;
+    webcam: Partial<WebcamCaptureConfig>;
+  }>;
+  sources?: Partial<SourcesConfig>;
+  coaching?: Partial<CoachingConfig>;
+  nudge?: Partial<NudgeConfig>;
+  llm?: Partial<LLMConfig>;
+};
+
+export interface SettingsResult extends MosaicConfig {
+  restart_required?: boolean;
+}
+
+export type RedactionAction = "drop" | "hash" | "keep";
+
+export interface Redaction {
+  apps: string[];
+  title_regex: string[];
+  url_domains: string[];
+  default_action: RedactionAction;
+  meta?: SettingsMeta;
+}
+
 // ---- Fetch helpers ---------------------------------------------------------
 
 export class NotFoundError extends Error {}
@@ -410,6 +503,30 @@ export const api = {
     });
     if (!res.ok) throw new Error(`Build failed (${res.status})`);
     return (await res.json()) as BuildResult;
+  },
+
+  settings: () => getJSON<MosaicConfig>("/api/settings"),
+
+  async setSettings(partial: SettingsUpdate): Promise<SettingsResult> {
+    const res = await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(partial),
+    });
+    if (!res.ok) throw new Error(`Settings update failed (${res.status})`);
+    return (await res.json()) as SettingsResult;
+  },
+
+  redaction: () => getJSON<Redaction>("/api/redaction"),
+
+  async setRedaction(payload: Redaction): Promise<Redaction> {
+    const res = await fetch("/api/redaction", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`Redaction update failed (${res.status})`);
+    return (await res.json()) as Redaction;
   },
 
   async runCoach(date: string): Promise<CoachRunResult> {

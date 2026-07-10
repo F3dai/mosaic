@@ -111,6 +111,20 @@ MOSAIC_LLM_PROVIDER=claude_code
 Other useful settings: `MOSAIC_AW_URL` (default `http://127.0.0.1:5600`),
 `MOSAIC_SEND_TITLE_SAMPLES` (include sample window titles in prompts; default false).
 
+## Configuration
+
+Mosaic works with **zero config** — every default is baked in, and an empty
+`~/.config/mosaic/` runs exactly as shipped. When you want to tune capture intervals,
+turn input sources on/off, adjust the focus score, change the nudge time, or pick an LLM
+provider from a file, drop an (optional) `~/.config/mosaic/config.toml` next to `mosaic.env`
+(template: [`config/config.toml.example`](config/config.toml.example)). The dashboard's
+**Settings** tab edits the same file — no hand-editing TOML required. Precedence is
+`code default < config.toml < env`.
+
+See **[docs/configuration.md](docs/configuration.md)** for the full reference: every section
+and key with its default, the Settings UI, coaching prompt overrides (`config/prompts/`),
+redaction, and the disabled-by-default audio/webcam experimental stubs.
+
 ## Daily use
 
 Dashboard: **http://127.0.0.1:6969** (the backend serves the built SPA — no separate
