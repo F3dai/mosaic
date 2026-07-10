@@ -63,6 +63,40 @@
   --other:    #9AA0AA;
 }
 
+/* Dark palette — activated by ThemeProvider toggling `.dark` on <html>.
+   --primary / --ring are set at runtime from the chosen accent, so they are
+   intentionally omitted here. */
+.dark {
+  --background:         oklch(0.20 0.008 75);
+  --foreground:         oklch(0.92 0.006 75);
+
+  --card:               oklch(0.24 0.008 75);
+  --card-foreground:    oklch(0.92 0.006 75);
+
+  --popover:            oklch(0.24 0.008 75);
+  --popover-foreground: oklch(0.92 0.006 75);
+
+  --secondary:          oklch(0.28 0.008 75);
+  --secondary-foreground: oklch(0.88 0.006 75);
+
+  --muted:              oklch(0.28 0.008 75);
+  --muted-foreground:   oklch(0.66 0.01 75);
+
+  --accent:             oklch(0.30 0.008 75);
+  --accent-foreground:  oklch(0.92 0.006 75);
+
+  --destructive:        oklch(0.62 0.20 27);
+
+  --border:             oklch(0.32 0.008 75);
+  --input:              oklch(0.32 0.008 75);
+
+  --sidebar:            oklch(0.22 0.008 75);
+  --sidebar-foreground: oklch(0.92 0.006 75);
+  --sidebar-accent:     oklch(0.30 0.008 75);
+  --sidebar-accent-foreground: oklch(0.92 0.006 75);
+  --sidebar-border:     oklch(0.32 0.008 75);
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
@@ -107,7 +141,7 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: "Geist Variable", "Inter", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans, "Geist Variable", "Inter", system-ui, -apple-system, sans-serif);
   font-size: 13px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
