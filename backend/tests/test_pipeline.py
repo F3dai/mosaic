@@ -7,6 +7,19 @@ from mosaic.store import repo
 DAY = date(2026, 6, 30)
 
 
+class _FakeAW:
+    """Stand-in for the AW client — supports the `with AW(...) as aw` protocol."""
+
+    def __init__(self, *_a, **_k):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+
 def _fake_ctx(*_args, **_kwargs):
     return DayContext(
         date=DAY,
@@ -22,7 +35,7 @@ def _fake_ctx(*_args, **_kwargs):
 
 
 def test_pipeline_mock_persists(settings, monkeypatch):
-    monkeypatch.setattr(pipeline, "AW", lambda *a, **k: object())
+    monkeypatch.setattr(pipeline, "AW", _FakeAW)
     monkeypatch.setattr(pipeline, "build_day_context", _fake_ctx)
 
     result = pipeline.run(DAY, settings, provider="mock")
@@ -40,7 +53,7 @@ def test_pipeline_mock_persists(settings, monkeypatch):
 
 
 def test_dry_run_skips_llm(settings, monkeypatch):
-    monkeypatch.setattr(pipeline, "AW", lambda *a, **k: object())
+    monkeypatch.setattr(pipeline, "AW", _FakeAW)
     monkeypatch.setattr(pipeline, "build_day_context", _fake_ctx)
 
     result = pipeline.run(DAY, settings, dry_run=True)

@@ -13,8 +13,12 @@ from .config import get_settings
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Mosaic — personal activity intelligence")
 metric_app = typer.Typer(no_args_is_help=True, help="Define and log custom metrics")
 coach_app = typer.Typer(no_args_is_help=True, help="Run the coaching layer")
+plan_app = typer.Typer(no_args_is_help=True, help="State today's priorities (the coach judges the day against them)")
+automate_app = typer.Typer(no_args_is_help=True, help="The automation backlog: list, build, dismiss")
 app.add_typer(metric_app, name="metric")
 app.add_typer(coach_app, name="coach")
+app.add_typer(plan_app, name="plan")
+app.add_typer(automate_app, name="automate")
 
 
 def _parse_day(value: str) -> Date:
@@ -110,11 +114,49 @@ def metric_list() -> None:
         typer.echo(f"  {d['id']:14} {d['type']:8} {d.get('prompt') or ''}")
 
 
+# ----------------------------------------------------------------------- plan ---
+@plan_app.command("set")
+def plan_set(
+    priorities: str = typer.Argument(..., help='Semicolon-separated priorities, e.g. "ship risks proto; 2 sourcing emails"'),
+    date: str = typer.Option("today", help="Day the plan applies to"),
+    note: str = typer.Option(None, help="Optional free-form context"),
+) -> None:
+    """State what you want to get done — the evening coach judges the day against this."""
+    from .store import repo
+
+    items = [p.strip() for p in priorities.split(";") if p.strip()]
+    if not items:
+        typer.echo("No priorities given.")
+        raise typer.Exit(1)
+    s = get_settings()
+    plan = repo.set_plan(s, _parse_day(date), items, note=note)
+    typer.echo(f"Plan for {plan['date']}:")
+    for i, p in enumerate(plan["priorities"], 1):
+        typer.echo(f"  {i}. {p}")
+
+
+@plan_app.command("show")
+def plan_show(date: str = typer.Option("today", help="Day to show")) -> None:
+    from .store import repo
+
+    s = get_settings()
+    plan = repo.get_plan(s, _parse_day(date))
+    if plan is None:
+        typer.echo('No plan set. Try: mosaic plan set "priority one; priority two"')
+        return
+    typer.echo(f"Plan for {plan['date']}:")
+    for i, p in enumerate(plan["priorities"], 1):
+        typer.echo(f"  {i}. {p}")
+    if plan.get("note"):
+        typer.echo(f"  Note: {plan['note']}")
+
+
 # ---------------------------------------------------------------------- coach ---
 @coach_app.command("run")
 def coach_run(
     date: str = typer.Option("today", help="Day to analyze"),
-    provider: str = typer.Option(None, help="Override provider: openrouter | ollama | mock"),
+    provider: str = typer.Option(None, help="Override provider: claude_code | openrouter | ollama | mock"),
+    horizon: str = typer.Option("day", help="day | week (week reviews the 7 days ending at --date)"),
     aw_url: str = typer.Option(None, help="Read from this AW url (default: live 5600)"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print redacted DayContext, no LLM call"),
 ) -> None:
@@ -123,9 +165,13 @@ def coach_run(
 
     s = get_settings()
     day = _parse_day(date)
-    result = pipeline.run(day, s, provider=provider, aw_url=aw_url, dry_run=dry_run)
 
-    if dry_run:
+    if horizon == "week":
+        result = pipeline.run_week(day, s, provider=provider)
+    else:
+        result = pipeline.run(day, s, provider=provider, aw_url=aw_url, dry_run=dry_run)
+
+    if dry_run and horizon != "week":
         typer.echo(result.context.model_dump_json(indent=2))
         typer.echo(f"\n[redaction] dropped={result.audit.dropped} masked={result.audit.masked}")
         return
@@ -134,10 +180,111 @@ def coach_run(
     assert out is not None
     typer.echo(f"[{result.provider}:{result.model}] {result.latency_ms} ms")
     typer.echo(f"  {out.narrative.headline}")
+    if out.narrative.commitment_check:
+        cc = out.narrative.commitment_check
+        typer.echo(f"  commitment: {cc.verdict} — {cc.recommendation}")
+    if out.narrative.recommendation:
+        typer.echo(f"  next: {out.narrative.recommendation}")
     typer.echo(f"  projects: {len(out.projects.projects)}  |  automation candidates: {len(out.automation.candidates)}")
     typer.echo(f"  redaction: dropped={result.audit.dropped} masked={result.audit.masked}")
     if result.export_path:
         typer.echo(f"  exported: {result.export_path}")
+
+
+# -------------------------------------------------------------------- automate ---
+@automate_app.command("list")
+def automate_list(all: bool = typer.Option(False, "--all", help="Include dismissed entries")) -> None:
+    """Show the persistent automation backlog with lifecycle status."""
+    from .store import repo
+
+    s = get_settings()
+    backlog = repo.list_automation_backlog(s, include_dismissed=all)
+    if not backlog:
+        typer.echo("Backlog empty — candidates appear after coaching runs.")
+        return
+    for b in backlog:
+        marker = {"new": " ", "accepted": "→", "built": "✔", "dismissed": "✗"}.get(b["status"], "?")
+        typer.echo(f"  {marker} [{b['days_seen']}d] {b['workflow_key']}")
+        typer.echo(f"      {b['workflow_name']} ({b['status']}, last seen {b['last_seen']})")
+        if b["built_path"]:
+            typer.echo(f"      script: {b['built_path']}")
+
+
+@automate_app.command("build")
+def automate_build(
+    workflow_key: str = typer.Argument(..., help="Key from `mosaic automate list`"),
+    provider: str = typer.Option(None, help="Override LLM provider"),
+) -> None:
+    """Have the LLM write a real script for this workflow (saved for review, never executed)."""
+    from .coaching import automate
+
+    s = get_settings()
+    typer.echo(f"Drafting automation for '{workflow_key}' via {s.active_profile(provider).name}...")
+    info = automate.build(s, workflow_key, provider=provider)
+    typer.echo(f"  script: {info['script_path']}")
+    typer.echo(f"  notes:  {info['draft_path']}")
+    typer.echo("Review before running — nothing has been executed.")
+
+
+@automate_app.command("dismiss")
+def automate_dismiss(workflow_key: str = typer.Argument(...)) -> None:
+    """Drop a candidate from the backlog (it will stop being suggested)."""
+    from .store import repo
+
+    s = get_settings()
+    if repo.set_automation_status(s, workflow_key, "dismissed"):
+        typer.echo(f"Dismissed '{workflow_key}'.")
+    else:
+        typer.echo(f"No candidate with key '{workflow_key}'.")
+        raise typer.Exit(1)
+
+
+# ----------------------------------------------------------------------- nudge ---
+@app.command()
+def nudge(date: str = typer.Option("today", help="Day to check (for testing)")) -> None:
+    """Midday check-in: desktop notification of hours so far vs. today's stated plan."""
+    from . import nudge as nudge_mod
+
+    s = get_settings()
+    res = nudge_mod.send(s, _parse_day(date))
+    if res["sent"]:
+        typer.echo(f"Nudged: {res['summary']}")
+    else:
+        typer.echo(f"Not sent: {res['reason']}")
+        if res.get("body"):
+            typer.echo(res["body"])
+
+
+# --------------------------------------------------------------------- rollup ---
+@app.command()
+def rollup(
+    days: int = typer.Option(30, help="How many days back to (re)compute and finalize"),
+) -> None:
+    """Backfill the day-summary rollups so stats / trends read from SQL, not raw events."""
+    from .store import rollups as rollup_store
+
+    s = get_settings()
+    today = Date.today()
+    start = today - timedelta(days=days - 1)
+    rollup_store.ensure_range(s, start, today)
+    rows = rollup_store.get_range(s, start, today)
+    finalized = sum(1 for r in rows if r["finalized"])
+    typer.echo(f"Rolled up {len(rows)} days ({start} → {today}); {finalized} finalized.")
+
+
+# --------------------------------------------------------------------- capture ---
+@app.command()
+def capture(
+    interval: int = typer.Option(60, help="Seconds between captures"),
+) -> None:
+    """Run the screen capture watcher (AT-SPI + OCR → AW bucket)."""
+    import logging
+
+    from .capture.screen import run_loop
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    s = get_settings()
+    run_loop(s.aw_url, s.hostname, interval=interval)
 
 
 # ---------------------------------------------------------------------- serve ---

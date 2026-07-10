@@ -1,6 +1,8 @@
 """Provider-agnostic LLM client.
 
-One interface over three providers selected by config:
+One interface over four providers selected by config:
+  - claude_code         : headless `claude -p` using the Claude Code subscription login
+                          (no API key, no per-token billing) + validate/repair
   - openrouter / ollama : OpenAI-compatible chat API, JSON-object response + validate/repair
   - mock                : deterministic CoachingOutput synthesized from the DayContext
                           (no network, no spend) — the backbone of the test/dev loop.
@@ -17,12 +19,14 @@ from typing import TypeVar
 from pydantic import BaseModel, ValidationError
 
 from ..config import ProviderProfile
+from ..taxonomy import categorize as _categorize
 from .schemas import (
     AutomationCandidate,
     AutomationCandidates,
     AutomationEvidence,
     CategorySlice,
     CoachingOutput,
+    CommitmentCheck,
     DailyNarrative,
     DayContext,
     Project,
@@ -51,9 +55,12 @@ class LLMClient:
     def __init__(self, profile: ProviderProfile) -> None:
         self.profile = profile
 
-    def complete(self, *, system: str, user: str, schema: type[T], max_tokens: int = 4096) -> T:
+    def complete(self, *, system: str, user: str, schema: type[T], max_tokens: int = 8192) -> T:
         if self.profile.name == "mock":
             return _mock(schema, user)  # type: ignore[return-value]
+
+        if self.profile.name == "claude_code":
+            return self._complete_claude_code(system=system, user=user, schema=schema)
 
         from openai import OpenAI
 
@@ -89,6 +96,96 @@ class LLMClient:
                 )
                 return _mock(schema, user)  # type: ignore[return-value]
 
+    def complete_text(self, *, system: str, user: str, max_tokens: int = 8192) -> str:
+        """Free-form text completion (no schema) — used by the automation script builder."""
+        if self.profile.name == "mock":
+            return "#!/usr/bin/env bash\n# mock automation draft\necho 'draft'\n"
+        if self.profile.name == "claude_code":
+            return self._call_claude_code(system, user)
+
+        from openai import OpenAI
+
+        client = OpenAI(base_url=self.profile.base_url, api_key=self.profile.resolved_key())
+        resp = client.chat.completions.create(
+            model=self.profile.model,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            max_tokens=max_tokens,
+            temperature=0.4,
+        )
+        return resp.choices[0].message.content or ""
+
+    # ------------------------------------------------------ claude_code provider ---
+    def _complete_claude_code(self, *, system: str, user: str, schema: type[T]) -> T:
+        """One-shot completion via headless `claude -p`, with one validate/repair retry."""
+        try:
+            text = self._call_claude_code(system, user)
+        except RuntimeError as exc:
+            import sys
+
+            print(f"[llm] claude_code failed ({exc}); falling back to mock.", file=sys.stderr)
+            return _mock(schema, user)  # type: ignore[return-value]
+
+        try:
+            return schema.model_validate_json(_extract_json(text, False))
+        except (ValidationError, json.JSONDecodeError) as exc:
+            repair = (
+                f"{user}\n\n---\n\n"
+                f"A previous attempt at this task failed validation: {exc}\n"
+                "Return ONLY a single JSON object matching the requested schema, no prose."
+            )
+            try:
+                text = self._call_claude_code(system, repair)
+                return schema.model_validate_json(_extract_json(text, False))
+            except (RuntimeError, ValidationError, json.JSONDecodeError) as exc:
+                import sys
+
+                print(
+                    f"[llm] claude_code returned invalid output twice ({exc}); "
+                    "falling back to a mock-derived summary.",
+                    file=sys.stderr,
+                )
+                return _mock(schema, user)  # type: ignore[return-value]
+
+    def _call_claude_code(self, system: str, prompt: str) -> str:
+        """Invoke `claude -p` and return the result text from its JSON envelope."""
+        import os
+        import subprocess
+
+        # Strip API-key auth so the CLI uses the subscription login in ~/.claude —
+        # with ANTHROPIC_API_KEY set it would silently bill per-token instead.
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+        }
+        try:
+            proc = subprocess.run(
+                [
+                    "claude", "-p", prompt,
+                    "--model", self.profile.model,
+                    "--system-prompt", system,
+                    "--output-format", "json",
+                    "--tools", "",
+                ],
+                capture_output=True, text=True, timeout=600, env=env,
+            )
+        except FileNotFoundError:
+            raise RuntimeError("`claude` CLI not found on PATH") from None
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("`claude` CLI timed out after 600s") from None
+        if proc.returncode != 0:
+            raise RuntimeError(f"`claude` exited {proc.returncode}: {proc.stderr.strip()[:500]}")
+        try:
+            envelope = json.loads(proc.stdout)
+        except json.JSONDecodeError:
+            raise RuntimeError(f"unparseable CLI output: {proc.stdout[:200]}") from None
+        if envelope.get("is_error"):
+            raise RuntimeError(f"CLI error result: {str(envelope.get('result'))[:500]}")
+        return envelope.get("result") or ""
+
     def _call(self, client, messages: list[dict], max_tokens: int) -> str:
         kwargs: dict = dict(
             model=self.profile.model,
@@ -108,26 +205,23 @@ class LLMClient:
 def _mock(schema: type[BaseModel], user: str) -> BaseModel:
     if schema is not CoachingOutput:
         return schema.model_construct()
+    # The user message is "<coaching preamble>\n\n---\n\n<DayContext JSON>" (see prompts.build).
+    # Take the JSON tail so the mock reconstructs the real context, not the preamble.
+    ctx_json = user.rpartition("\n\n---\n\n")[2] or user
     try:
-        ctx = DayContext.model_validate_json(user)
+        ctx = DayContext.model_validate_json(ctx_json)
     except Exception:  # noqa: BLE001
         ctx = None
-    return _mock_from_ctx(ctx)
-
-
-def _categorize(app: str) -> str:
-    a = app.lower()
-    table = [
-        ("Coding", ["code", "ghostt", "ghostty", "term", "vim", "nvim", "jetbrains", "pycharm", "intellij", "node"]),
-        ("Browsing", ["chrome", "chromium", "firefox", "brave", "vivaldi"]),
-        ("Comms", ["slack", "discord", "mail", "thunderbird", "signal", "telegram", "zoom", "meet"]),
-        ("Docs", ["obsidian", "notion", "libre", "writer", "zathura", "okular", "office"]),
-        ("Design", ["figma", "blender", "gimp", "inkscape", "krita"]),
-    ]
-    for name, keys in table:
-        if any(k in a for k in keys):
-            return name
-    return "Other"
+    out = _mock_from_ctx(ctx)
+    # Mirror the coaching contract so the accountability loop is testable offline:
+    # echo back a commitment verdict when the preamble carried one.
+    m = re.search(r"YESTERDAY'S COMMITMENT[^\n]*\n\s*\"(.+?)\"", user)
+    if m:
+        out.narrative.commitment_check = CommitmentCheck(
+            recommendation=m.group(1), verdict="unclear",
+            note="Mock provider cannot judge follow-through.",
+        )
+    return out
 
 
 def _mock_from_ctx(ctx: DayContext | None) -> CoachingOutput:
@@ -164,6 +258,7 @@ def _mock_from_ctx(ctx: DayContext | None) -> CoachingOutput:
     highlights = [f"{a.app}: {a.minutes:.0f} min" for a in ctx.apps[:3]]
     fragmentation = max(0, len(ctx.timeline) - len(ctx.apps))
     focus = max(0, min(100, 100 - 6 * fragmentation))
+    recommendation = f"Start tomorrow with 90 uninterrupted minutes in {top.app} before opening comms."
 
     projects = [
         Project(
@@ -215,6 +310,7 @@ def _mock_from_ctx(ctx: DayContext | None) -> CoachingOutput:
             focus_score=focus,
             total_active_minutes=round(total, 1),
             categories=categories,
+            recommendation=recommendation,
         ),
         projects=ProjectReconstruction(date=day, projects=projects),
         automation=AutomationCandidates(date=day, candidates=candidates),

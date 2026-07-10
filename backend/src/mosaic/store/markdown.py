@@ -20,6 +20,25 @@ def render(output: CoachingOutput) -> str:
     lines.append(f"**Focus score:** {n.focus_score}/100  |  **Active:** {n.total_active_minutes:.0f} min")
     lines.append("")
 
+    if n.commitment_check:
+        cc = n.commitment_check
+        lines.append(f"## Yesterday's commitment — {cc.verdict.upper()}")
+        lines.append(f'> "{cc.recommendation}"')
+        if cc.note:
+            lines.append(f"\n{cc.note}")
+        lines.append("")
+
+    if n.plan_review:
+        lines.append("## Plan review")
+        for item in n.plan_review:
+            lines.append(f"- [{item.verdict}] {item.priority} ({item.minutes:.0f} min) {item.note}".rstrip())
+        lines.append("")
+
+    if n.recommendation:
+        lines.append("## Tomorrow" if n.horizon == "day" else "## Next week")
+        lines.append(f"**{n.recommendation}**")
+        lines.append("")
+
     if n.categories:
         lines.append("## Where the time went")
         lines += [f"- {c.name}: {c.minutes:.0f} min ({c.pct:.0f}%)" for c in n.categories]
@@ -50,6 +69,7 @@ def render(output: CoachingOutput) -> str:
 
 def export(settings: Settings, output: CoachingOutput) -> Path:
     settings.exports_dir.mkdir(parents=True, exist_ok=True)
-    path = settings.exports_dir / f"{output.narrative.date}.md"
+    suffix = "" if output.narrative.horizon == "day" else f"-{output.narrative.horizon}"
+    path = settings.exports_dir / f"{output.narrative.date}{suffix}.md"
     path.write_text(render(output))
     return path
