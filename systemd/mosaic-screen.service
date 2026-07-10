@@ -1,0 +1,14 @@
+[Unit]
+Description=Mosaic screen capture watcher (AT-SPI + OCR → aw bucket)
+After=graphical-session.target mosaic-aw-server.service
+Wants=mosaic-aw-server.service
+PartOf=graphical-session.target
+
+[Service]
+WorkingDirectory=%h/Projects/mosaic/backend
+ExecStart=%h/.local/bin/uv run mosaic capture --interval 60
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=Mosaic midday nudge at 13:00
+
+[Timer]
+OnCalendar=*-*-* 13:00:00
+# No Persistent=true: a missed midday nudge is stale by evening, don't fire late.
+
+[Install]
+WantedBy=timers.target

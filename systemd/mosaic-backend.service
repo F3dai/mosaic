@@ -7,6 +7,8 @@ Wants=mosaic-aw-server.service
 WorkingDirectory=%h/Projects/mosaic/backend
 ExecStart=%h/.local/bin/uv run mosaic serve --host 127.0.0.1 --port 6969
 EnvironmentFile=-%h/.config/mosaic/mosaic.env
+# claude_code provider shells out to `claude` (installed in ~/.local/bin)
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Restart=on-failure
 RestartSec=3
 

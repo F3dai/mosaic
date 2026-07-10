@@ -6,6 +6,9 @@ Paths assume user `sev`, home `/home/sev`, project at `~/Projects/mosaic` — ad
 ## Install
 
 ```bash
+# 0. System dependencies (one-time)
+sudo pacman -S grim tesseract tesseract-data-eng
+
 # 1. Build the frontend (one-time, and after any UI changes)
 cd ~/Projects/mosaic/frontend && npm run build
 
@@ -16,7 +19,10 @@ systemctl --user enable --now \
   mosaic-aw-server.service \
   mosaic-awatcher.service \
   mosaic-backend.service \
-  mosaic-coach.timer
+  mosaic-screen.service \
+  mosaic-coach.timer \
+  mosaic-nudge.timer \
+  mosaic-weekly.timer
 ```
 
 Also mask aw-qt so it doesn't grab port 5600 or start X11 watchers:
@@ -38,10 +44,13 @@ To pick up UI changes: `cd frontend && npm run build`, then `systemctl --user re
 |---|---|---|
 | `mosaic-aw-server.service` | `aw-server-rust` datastore on 127.0.0.1:5600 | `default.target` |
 | `mosaic-awatcher.service` | `aw-awatcher` Wayland window+AFK watcher | `graphical-session.target` |
-| `mosaic-backend.service` | FastAPI + frontend on 127.0.0.1:8000 | `default.target` |
+| `mosaic-backend.service` | FastAPI + frontend on 127.0.0.1:6969 | `default.target` |
+| `mosaic-screen.service` | AT-SPI + OCR screen capture → AW bucket | `graphical-session.target` |
 | `mosaic-coach.service` + `.timer` | nightly coaching run at 23:30 | timer |
+| `mosaic-nudge.service` + `.timer` | midday desktop check-in (activity vs. plan) at 13:00 | timer |
+| `mosaic-weekly.service` + `.timer` | weekly review (one change for next week), Sun 18:00 | timer |
 
-The backend and coach units load `~/.config/mosaic/mosaic.env` for `OPENROUTER_API_KEY`.
+The backend and coach units load `~/.config/mosaic/mosaic.env` (LLM provider config).
 
 ## Useful commands
 
