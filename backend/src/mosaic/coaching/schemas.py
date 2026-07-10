@@ -1,56 +1,28 @@
-"""Pydantic models: the compact DayContext fed to the LLM, and the structured
-CoachingOutput it returns (narrative + project reconstruction + automation candidates)."""
+"""Coaching *output* models: the structured CoachingOutput a run produces
+(narrative + project reconstruction + automation candidates).
+
+The *input* side (DayContext and its pieces) lives in ``mosaic.schemas`` and is
+re-exported here so existing ``from .schemas import DayContext`` imports keep working.
+"""
 
 from __future__ import annotations
 
 from datetime import date as Date
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Horizon = Literal["day", "week", "month"]
-
-
-# ---------------------------------------------------------------- LLM input ---
-class AppStat(BaseModel):
-    app: str
-    minutes: float
-    title_samples: list[str] = Field(default_factory=list)
-
-
-class TimelineBlock(BaseModel):
-    start: str  # ISO-8601 local time
-    end: str
-    app: str
-    title: str
-    minutes: float
-
-
-class DomainStat(BaseModel):
-    domain: str
-    minutes: float
-
-
-class MetricReading(BaseModel):
-    metric: str
-    kind: str
-    value: Any
-    at: str
-    note: str | None = None
-
-
-class DayContext(BaseModel):
-    """Everything the coaching LLM sees for one period — an aggregate, never raw events."""
-
-    date: Date
-    horizon: Horizon = "day"
-    timezone: str = "local"
-    total_active_minutes: float = 0.0
-    apps: list[AppStat] = Field(default_factory=list)
-    timeline: list[TimelineBlock] = Field(default_factory=list)
-    domains: list[DomainStat] = Field(default_factory=list)
-    metrics: list[MetricReading] = Field(default_factory=list)
-    screenpipe_excerpts: list[str] = Field(default_factory=list)
+# Re-export the domain input models (backward-compatible surface).
+from ..schemas import (  # noqa: F401
+    AppStat,
+    ClaudeSession,
+    DayContext,
+    DomainStat,
+    Horizon,
+    MetricReading,
+    TimelineBlock,
+    WorkSession,
+)
 
 
 # --------------------------------------------------------------- LLM output ---
@@ -58,6 +30,23 @@ class CategorySlice(BaseModel):
     name: str
     minutes: float
     pct: float
+
+
+class PlanReviewItem(BaseModel):
+    """The coach's verdict on one stated priority from the day's plan."""
+
+    priority: str
+    verdict: Literal["done", "partial", "untouched"] = "untouched"
+    minutes: float = 0.0
+    note: str = ""
+
+
+class CommitmentCheck(BaseModel):
+    """The coach's judgment of whether yesterday's recommendation was followed."""
+
+    recommendation: str
+    verdict: Literal["kept", "partial", "missed", "unclear"] = "unclear"
+    note: str = ""
 
 
 class DailyNarrative(BaseModel):
@@ -69,6 +58,11 @@ class DailyNarrative(BaseModel):
     focus_score: int = Field(ge=0, le=100)
     total_active_minutes: float = 0.0
     categories: list[CategorySlice] = Field(default_factory=list)
+    # The ONE concrete, checkable action for tomorrow. Persisted as a commitment
+    # and evaluated by the next run (see CommitmentCheck).
+    recommendation: str = ""
+    plan_review: list[PlanReviewItem] = Field(default_factory=list)
+    commitment_check: CommitmentCheck | None = None
     edited_by_user: bool = False
 
 
