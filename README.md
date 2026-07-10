@@ -12,7 +12,7 @@ Mosaic turns your raw computer activity into a nightly **narrative**, real **pro
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB)
 ![React](https://img.shields.io/badge/react-19-61DAFB)
 
-<img src="docs/images/hero.gif" alt="Mosaic dashboard — the day reconstructed" width="820">
+<img src="docs/images/stats.png" alt="Mosaic dashboard — trends, deterministic focus score, and category breakdown" width="860">
 
 </div>
 
@@ -53,11 +53,10 @@ and founders calibrating how their focus shifts week to week.
 ## Screens
 
 <div align="center">
-<img src="docs/images/feed.png" alt="Feed — the day's narrative, plan review, and tasks" width="45%">
-<img src="docs/images/stats.png" alt="Stats — deterministic focus score and category breakdown" width="45%">
+<img src="docs/images/feed.png" alt="Feed — the day's narrative, plan review, and reconstructed tasks" width="45%">
+<img src="docs/images/tasks.png" alt="Tasks — projects and tasks reconstructed from raw activity" width="45%">
 <br>
 <img src="docs/images/calendar.png" alt="Calendar — lane-packed session timeline" width="45%">
-<img src="docs/images/automation.png" alt="Automation backlog — repeated workflows worth scripting" width="45%">
 </div>
 
 ## Features

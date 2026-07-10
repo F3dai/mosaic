@@ -4,8 +4,14 @@ The main `README.md` references images from this folder:
 
 | File | What | How |
 |---|---|---|
-| `hero.gif` | Animated Feed / day view — the hero shot | Screen-record the live dashboard (see below) |
-| `feed.png` `calendar.png` `stats.png` `automation.png` `trends.png` `screenshots.png` `settings.png` | Static view stills | `make shots` |
+| `stats.png` | Hero — trends, focus score, category breakdown | `make shots` (against a seeded instance) |
+| `feed.png` `tasks.png` `calendar.png` | Gallery stills | `make shots` |
+| `hero.gif` *(optional)* | Animated Feed / day view | Screen-record the live dashboard (see below), then swap it into the hero `<img>` in the top-level README |
+
+`make shots` captures every view (`feed`, `calendar`, `tasks`, `stats`, `automation`,
+`screenshots`, `settings`). Only commit the ones with populated content — on a
+freshly seeded demo the `automation` and `screenshots` views are empty, and
+`settings` shows the local config path, so those are left out of the README.
 
 ## ⚠️ Use a demo instance, not your real data
 
