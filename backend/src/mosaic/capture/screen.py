@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
@@ -27,40 +28,33 @@ log = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Screenshot backends (Wayland: grim/spectacle subprocess chain; else: mss)
+# Screenshot backends
+#
+# Wayland compositors only hand pixels to trusted callers, each through its own
+# door: wlr-screencopy (grim, wlroots) or KWin's DBus service (spectacle, KDE).
+# Everywhere else (macOS, X11) there's a public read-the-screen API, so mss
+# does it in pure Python. Each grab function returns image bytes or None; the
+# first one that produces a real screenshot at startup becomes THE backend.
 # ---------------------------------------------------------------------------
 
-# Detected once per process; warn once instead of looping silently when broken.
-_backend: str | None = None
-_warned_capture = False
 
-
-def _detect_backend() -> str:
-    """Pick the capture backend once at startup: 'wayland' or 'mss'."""
-    if os.environ.get("XDG_SESSION_TYPE") == "wayland" or os.environ.get("WAYLAND_DISPLAY"):
-        return "wayland"
-    return "mss"  # macOS, X11
-
-
-def _screenshot_wayland() -> bytes | None:
-    """Capture via grim (Sway, Hyprland), then spectacle (KDE Plasma).
-
-    KWin doesn't expose zwlr-screencopy so grim always fails there.
-    """
-    # --- grim (wlroots) ---
+def _grab_grim() -> bytes | None:
+    """wlroots compositors (Sway, Hyprland). KWin lacks zwlr-screencopy."""
     try:
         r = subprocess.run(
             ["grim", "-t", "jpeg", "-q", "60", "-"],
             capture_output=True, timeout=8,
         )
-        if r.returncode == 0 and r.stdout:
-            return r.stdout
+        return r.stdout if r.returncode == 0 and r.stdout else None
     except FileNotFoundError:
-        pass
+        return None
     except subprocess.TimeoutExpired:
         log.warning("grim timed out")
+        return None
 
-    # --- spectacle (KDE Plasma) ---
+
+def _grab_spectacle() -> bytes | None:
+    """KDE Plasma, via KWin's blessed screenshot app."""
     try:
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
             tmp = f.name
@@ -69,20 +63,18 @@ def _screenshot_wayland() -> bytes | None:
                 ["spectacle", "--background", "--nonotify", "--fullscreen", "--output", tmp],
                 capture_output=True, timeout=12,
             )
-            if r.returncode == 0:
-                return Path(tmp).read_bytes()
+            return Path(tmp).read_bytes() if r.returncode == 0 else None
         finally:
             Path(tmp).unlink(missing_ok=True)
     except FileNotFoundError:
-        log.debug("spectacle not found")
+        return None
     except subprocess.TimeoutExpired:
         log.warning("spectacle timed out")
+        return None
 
-    return None
 
-
-def _screenshot_mss() -> bytes | None:
-    """Capture via mss (macOS, X11). Returns JPEG bytes or None."""
+def _grab_mss() -> bytes | None:
+    """macOS / X11: pure Python."""
     try:
         import io
         import mss
@@ -98,34 +90,47 @@ def _screenshot_mss() -> bytes | None:
         return None
 
 
+def _candidates() -> list[tuple[str, "Callable[[], bytes | None]"]]:
+    wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland" or os.environ.get("WAYLAND_DISPLAY")
+    if wayland:
+        return [("grim", _grab_grim), ("spectacle", _grab_spectacle)]
+    return [("mss", _grab_mss)]
+
+
+def _no_backend_hint() -> str:
+    if os.environ.get("XDG_SESSION_TYPE") == "wayland" or os.environ.get("WAYLAND_DISPLAY"):
+        return ("no working Wayland capture tool — install spectacle (KDE: sudo pacman -S "
+                "spectacle) or grim (wlroots: sudo pacman -S grim)")
+    if sys.platform == "darwin":
+        return ("mss capture failed — grant Screen Recording permission (System Settings → "
+                "Privacy & Security → Screen Recording) and check mss is installed (uv sync)")
+    return "mss capture failed — check mss is installed (uv sync) and a display is available"
+
+
+# Resolved on first use: (name, grab_fn) of the first candidate that actually
+# produced a screenshot. False = probed everything, nothing works (warned once).
+_backend: tuple[str, "Callable[[], bytes | None]"] | None | bool = None
+
+
 def _screenshot() -> bytes | None:
-    """Capture the full screen as image bytes via the detected backend."""
-    global _backend, _warned_capture
+    """Capture the full screen as image bytes.
+
+    The first call probes the platform's candidates with a real capture and
+    pins the winner, so steady-state is a single call to a known-good backend.
+    """
+    global _backend
     if _backend is None:
-        _backend = _detect_backend()
-
-    img = _screenshot_wayland() if _backend == "wayland" else _screenshot_mss()
-
-    if img is None and not _warned_capture:
-        _warned_capture = True
-        if _backend == "wayland":
-            log.warning(
-                "Screenshot failed — no working Wayland capture tool. Install spectacle "
-                "(KDE: sudo pacman -S spectacle) or grim (wlroots: sudo pacman -S grim). "
-                "Captures will be skipped until one works."
-            )
-        elif sys.platform == "darwin":
-            log.warning(
-                "Screenshot via mss failed — grant Screen Recording permission to this "
-                "process (System Settings → Privacy & Security → Screen Recording) and "
-                "check that mss is installed (uv sync). Captures will be skipped."
-            )
-        else:
-            log.warning(
-                "Screenshot via mss failed — check that mss is installed (uv sync) and a "
-                "display is available. Captures will be skipped."
-            )
-    return img
+        for name, grab in _candidates():
+            img = grab()
+            if img is not None:
+                log.info("Screenshot backend: %s", name)
+                _backend = (name, grab)
+                return img
+        _backend = False
+        log.warning("Screenshot disabled: %s. Captures will be skipped.", _no_backend_hint())
+    if _backend is False:
+        return None
+    return _backend[1]()
 
 
 # ---------------------------------------------------------------------------
