@@ -400,6 +400,7 @@ export interface LLMConfig {
 export interface SettingsMeta {
   config_path: string;
   exists: boolean;
+  enabled?: boolean;
 }
 
 export interface MosaicConfig {
@@ -505,7 +506,14 @@ export const api = {
     return (await res.json()) as BuildResult;
   },
 
-  settings: () => getJSON<MosaicConfig>("/api/settings"),
+  // The API wraps config under { config, meta }; flatten so components can read
+  // config.sources / config.meta directly.
+  async settings(): Promise<MosaicConfig> {
+    const { config, meta } = await getJSON<{ config: Omit<MosaicConfig, "meta">; meta: SettingsMeta }>(
+      "/api/settings",
+    );
+    return { ...config, meta };
+  },
 
   async setSettings(partial: SettingsUpdate): Promise<SettingsResult> {
     const res = await fetch("/api/settings", {
@@ -514,19 +522,40 @@ export const api = {
       body: JSON.stringify(partial),
     });
     if (!res.ok) throw new Error(`Settings update failed (${res.status})`);
-    return (await res.json()) as SettingsResult;
+    const { config, meta, restart_required } = (await res.json()) as {
+      config: Omit<MosaicConfig, "meta">;
+      meta: SettingsMeta;
+      restart_required?: boolean;
+    };
+    return { ...config, meta, restart_required };
   },
 
-  redaction: () => getJSON<Redaction>("/api/redaction"),
+  // The API wraps the denylist under { redaction, exists, enabled, path }; flatten
+  // and expose the file status under .meta so the UI can flag "redaction off".
+  async redaction(): Promise<Redaction> {
+    const { redaction, exists, enabled, path } = await getJSON<{
+      redaction: Omit<Redaction, "meta">;
+      exists: boolean;
+      enabled: boolean;
+      path: string;
+    }>("/api/redaction");
+    return { ...redaction, meta: { config_path: path, exists, enabled } };
+  },
 
-  async setRedaction(payload: Redaction): Promise<Redaction> {
+  async setRedaction(payload: Omit<Redaction, "meta">): Promise<Redaction> {
     const res = await fetch("/api/redaction", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error(`Redaction update failed (${res.status})`);
-    return (await res.json()) as Redaction;
+    const { redaction, exists, enabled, path } = (await res.json()) as {
+      redaction: Omit<Redaction, "meta">;
+      exists?: boolean;
+      enabled?: boolean;
+      path?: string;
+    };
+    return { ...redaction, meta: { config_path: path ?? "", exists: exists ?? true, enabled: enabled ?? true } };
   },
 
   async runCoach(date: string): Promise<CoachRunResult> {
