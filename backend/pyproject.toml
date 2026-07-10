@@ -2,6 +2,8 @@
 name = "mosaic"
 version = "0.1.0"
 description = "Mosaic — local-first personal activity intelligence + coaching layer"
+readme = "../README.md"
+license = "MIT"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "aw-client>=0.5.13",
