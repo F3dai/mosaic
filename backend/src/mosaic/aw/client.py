@@ -26,6 +26,20 @@ class AW:
         # testing=False so it honors the explicit host/port we pass.
         self.client = ActivityWatchClient(name, host=host, port=port, testing=False)
 
+    def close(self) -> None:
+        """Release the fcntl SingleInstance lock held by this client."""
+        try:
+            fp = self.client.instance.fp
+            fp.close()
+        except Exception:
+            pass
+
+    def __enter__(self) -> "AW":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
     # -- reads ---------------------------------------------------------------
     def buckets(self) -> dict:
         return self.client.get_buckets()
