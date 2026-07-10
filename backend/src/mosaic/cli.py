@@ -271,7 +271,7 @@ def rollup(
 # --------------------------------------------------------------------- capture ---
 @app.command()
 def capture(
-    interval: int = typer.Option(60, help="Seconds between captures"),
+    interval: int = typer.Option(None, help="Seconds between captures (default: config)"),
 ) -> None:
     """Run the screen capture watcher (AT-SPI + OCR → AW bucket)."""
     import logging
@@ -280,6 +280,10 @@ def capture(
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     s = get_settings()
+    if not s.config.capture.screen.enabled:
+        typer.echo("Screen capture disabled in config (capture.screen.enabled = false). Nothing to do.")
+        raise typer.Exit(0)
+    interval = interval if interval is not None else s.config.capture.screen.interval_seconds
     run_loop(s.aw_url, s.hostname, interval=interval)
 
 

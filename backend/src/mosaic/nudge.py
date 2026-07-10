@@ -21,6 +21,7 @@ from .store import repo
 log = logging.getLogger(__name__)
 
 # Don't nudge on an idle day (weekend, holiday, machine barely touched).
+# Fallback default; config.nudge.min_active_minutes overrides at call time.
 _MIN_ACTIVE_MINUTES = 30.0
 
 
@@ -31,7 +32,7 @@ def build_message(settings: Settings, day: Date | None = None) -> tuple[str, str
         ctx = build_day_context(aw, settings, day, include_claude_sessions=True)
 
     total = ctx.total_active_minutes
-    if total < _MIN_ACTIVE_MINUTES:
+    if total < settings.config.nudge.min_active_minutes:
         return None
 
     cats = sorted(ctx.category_minutes.items(), key=lambda kv: -kv[1])

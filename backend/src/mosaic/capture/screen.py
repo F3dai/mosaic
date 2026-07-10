@@ -151,7 +151,7 @@ def _save_to_disk(img_bytes: bytes, ts: datetime) -> str | None:
 
         img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
         w, h = img.size
-        new_w = 1280
+        new_w = settings.config.capture.screen.resize_width
         img = img.resize((new_w, int(h * new_w / w)), Image.LANCZOS)
         img.save(path, "JPEG", quality=75)
         return f"{local_ts.strftime('%Y-%m-%d')}/{filename}"
@@ -165,20 +165,21 @@ def _save_to_disk(img_bytes: bytes, ts: datetime) -> str | None:
 # ---------------------------------------------------------------------------
 
 def _ocr(image_bytes: bytes) -> str:
-    """Run tesseract on image bytes, return extracted text (up to 3000 chars)."""
+    """Run tesseract on image bytes, return extracted text (capped at config max_ocr_chars)."""
     try:
         from PIL import Image
         import io
+        screen_cfg = get_settings().config.capture.screen
         img = Image.open(io.BytesIO(image_bytes)).convert("L")  # grayscale
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
             img.save(f.name, "PNG")
             tmp = f.name
         try:
             r = subprocess.run(
-                ["tesseract", tmp, "stdout", "--oem", "3", "--psm", "6", "-l", "eng"],
+                ["tesseract", tmp, "stdout", "--oem", "3", "--psm", "6", "-l", screen_cfg.ocr_lang],
                 capture_output=True, text=True, timeout=15,
             )
-            return r.stdout.strip()[:3000]
+            return r.stdout.strip()[:screen_cfg.max_ocr_chars]
         finally:
             Path(tmp).unlink(missing_ok=True)
     except FileNotFoundError:
@@ -284,11 +285,13 @@ def capture_once(prev_hash: str = "") -> tuple[CaptureResult, str]:
 # Retention cleanup
 # ---------------------------------------------------------------------------
 
-def _cleanup_old_screenshots(retention_days: int = 30) -> None:
+def _cleanup_old_screenshots(retention_days: int | None = None) -> None:
     """Delete screenshot day-dirs older than retention_days. Runs once at startup."""
     try:
         from datetime import timezone, timedelta
         settings = get_settings()
+        if retention_days is None:
+            retention_days = settings.config.capture.screen.retention_days
         cutoff = datetime.now(timezone.utc).date() - timedelta(days=retention_days)
         for day_dir in settings.screenshots_dir.iterdir():
             if not day_dir.is_dir():
@@ -310,11 +313,16 @@ def _cleanup_old_screenshots(retention_days: int = 30) -> None:
 # Main watcher loop
 # ---------------------------------------------------------------------------
 
-def run_loop(aw_url: str, hostname: str, interval: int = 60) -> None:
-    """Run until interrupted. Captures screen text and writes to AW bucket."""
+def run_loop(aw_url: str, hostname: str, interval: int | None = None) -> None:
+    """Run until interrupted. Captures screen text and writes to AW bucket.
+
+    When ``interval`` is None the cadence comes from config.capture.screen.
+    """
+    if interval is None:
+        interval = get_settings().config.capture.screen.interval_seconds
     bucket = f"mosaic-screen_{hostname}"
     _ensure_bucket(aw_url, bucket, hostname)
-    _cleanup_old_screenshots(retention_days=30)
+    _cleanup_old_screenshots()
     log.info("Screen capture started — bucket=%s interval=%ds", bucket, interval)
 
     prev_hash = ""

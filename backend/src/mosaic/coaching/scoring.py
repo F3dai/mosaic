@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+from ..config import get_settings
 from ..schemas import DayContext
 
 
@@ -33,6 +34,8 @@ class FocusBreakdown(BaseModel):
         )
 
 
+# Defaults — the config layer (config.coaching) overrides these at call time,
+# but the values here must equal today's behaviour when no config is present.
 # Sessions at least this long count as deep work.
 _DEEP_SESSION_MIN = 25.0
 # Switch rates: below the floor no penalty; the penalty saturates at the ceiling.
@@ -43,6 +46,11 @@ _ORCHESTRATION_DISCOUNT = 0.7
 
 
 def compute_focus(ctx: DayContext) -> FocusBreakdown:
+    cfg = get_settings().config.coaching
+    deep_session_min = cfg.deep_session_min
+    switch_ceil_per_hour = cfg.switch_ceiling_per_hour
+    orchestration_discount = cfg.orchestration_discount
+
     total = ctx.total_active_minutes
     if total <= 0:
         return FocusBreakdown(
@@ -51,7 +59,7 @@ def compute_focus(ctx: DayContext) -> FocusBreakdown:
         )
 
     session_mins = [s.minutes for s in ctx.sessions]
-    deep = sum(m for m in session_mins if m >= _DEEP_SESSION_MIN)
+    deep = sum(m for m in session_mins if m >= deep_session_min)
     deep_share = min(1.0, deep / total)
     longest = max(session_mins, default=0.0)
 
@@ -61,9 +69,9 @@ def compute_focus(ctx: DayContext) -> FocusBreakdown:
     per_hour = switches / (total / 60.0)
     raw_penalty = max(
         0.0,
-        min(1.0, (per_hour - _SWITCH_FLOOR_PER_HOUR) / (_SWITCH_CEIL_PER_HOUR - _SWITCH_FLOOR_PER_HOUR)),
+        min(1.0, (per_hour - _SWITCH_FLOOR_PER_HOUR) / (switch_ceil_per_hour - _SWITCH_FLOOR_PER_HOUR)),
     )
-    penalty = raw_penalty * (1.0 - _ORCHESTRATION_DISCOUNT * orchestration_share)
+    penalty = raw_penalty * (1.0 - orchestration_discount * orchestration_share)
 
     # Deep-work share carries the score; sustained single sessions earn a small
     # bonus (caps at 90 min); fragmentation can cost up to half the base.
