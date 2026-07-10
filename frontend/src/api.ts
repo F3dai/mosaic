@@ -7,6 +7,7 @@ export type Category =
   | "Comms"
   | "Docs"
   | "Design"
+  | "AI"
   | "Other";
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -15,6 +16,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   Browsing: "#4FB7F0",
   Docs: "#A78BFA",
   Design: "#F0656A",
+  AI: "#34D399",
   Other: "#9AA0AA",
 };
 
@@ -27,6 +29,13 @@ const DISPLAY_ALIASES: Record<string, string> = {
   "Communication & Meetings": "Comms",
   Communication: "Comms",
   Documentation: "Docs",
+  "AI Tools": "AI",
+  "AI Assistance": "AI",
+  "Research & AI Assistance": "AI",
+  "Product Development & Prototyping": "Coding",
+  "Infrastructure & Tooling": "Coding",
+  "Meetings & Collaboration": "Comms",
+  "Operations & Admin": "Other",
 };
 
 export function categoryColor(name: string): string {
@@ -97,20 +106,76 @@ export interface FeedTask {
   minutes: number;
 }
 
+export interface PlanReviewItem {
+  priority: string;
+  verdict: "done" | "partial" | "untouched";
+  minutes: number;
+  note: string;
+}
+
+export interface CommitmentCheck {
+  recommendation: string;
+  verdict: "kept" | "partial" | "missed" | "unclear";
+  note: string;
+}
+
 export interface FeedNarrative {
   headline: string;
   narrative_markdown: string;
   highlights: string[];
   focus_score: number;
+  recommendation: string;
+  plan_review: PlanReviewItem[];
+  commitment_check: CommitmentCheck | null;
+}
+
+export interface Plan {
+  date: string;
+  priorities: string[];
+  note: string | null;
+}
+
+export interface Commitment {
+  date: string;
+  recommendation: string;
+  status: "pending" | "kept" | "partial" | "missed" | "unclear";
+  evaluation_note: string | null;
+  evaluated_on: string | null;
+}
+
+export interface WeeklyNarrative {
+  date: string;
+  headline: string;
+  narrative_markdown: string;
+  highlights: string[];
+  focus_score: number;
+  recommendation: string;
+}
+
+export interface FeedCategoryDelta {
+  name: string;
+  pct_delta: number;
+}
+
+export interface FeedDeltas {
+  total_minutes_delta: number;
+  focus_score_delta: number | null;
+  categories: FeedCategoryDelta[];
 }
 
 export interface Feed {
   date: string;
+  as_of: string | null;
   total_minutes: number;
   categories: FeedCategory[];
   stats: FeedStat[];
   tasks: FeedTask[];
   narrative: FeedNarrative | null;
+  narrative_generated_at: string | null;
+  activity_since_narrative: number | null;
+  deltas: FeedDeltas | null;
+  plan: Plan | null;
+  commitments: Commitment[];
 }
 
 export interface CalendarBlock {
@@ -182,6 +247,30 @@ export interface Heatmap {
   days: HeatmapDay[];
 }
 
+export interface TrendDay {
+  date: string;
+  weekday: string;
+  total_minutes: number;
+  first_activity_min: number | null;
+  session_count: number;
+  longest_session_minutes: number;
+  claude_code_minutes: number;
+  category_minutes: Record<string, number>;
+}
+
+export interface TrendSummary {
+  avg_start_min: number | null;
+  avg_total_minutes: number;
+  active_days: number;
+  deep_work_streak: number;
+  categories: { name: string; minutes: number }[];
+}
+
+export interface Trends {
+  days: TrendDay[];
+  summary: TrendSummary;
+}
+
 export interface CoachRunResult {
   status: string;
   run_id: string;
@@ -189,6 +278,71 @@ export interface CoachRunResult {
   model: string;
   latency_ms: number;
   headline: string;
+}
+
+export interface Screenshot {
+  timestamp: string;
+  image_url: string;
+  text_preview: string;
+  chars: number;
+}
+
+export interface Screenshots {
+  date: string;
+  screenshots: Screenshot[];
+}
+
+export interface AutomationEvidence {
+  apps: string[];
+  observed_sequence: string[];
+  occurrences_today: number;
+  sample_titles: string[];
+}
+
+export interface AutomationCandidate {
+  rank: number;
+  workflow_name: string;
+  description: string;
+  evidence: AutomationEvidence;
+  est_reclaimed_minutes_per_day: number;
+  suggested_tool: string;
+  suggested_script_sketch: string;
+  effort: "low" | "medium" | "high";
+  confidence: number;
+}
+
+export interface RecurringAutomation {
+  candidate: AutomationCandidate;
+  days_seen: number;
+  first_seen: string;
+  last_seen: string;
+}
+
+export type AutomationStatus = "new" | "accepted" | "built" | "dismissed";
+
+export interface BacklogEntry {
+  workflow_key: string;
+  workflow_name: string;
+  first_seen: string;
+  last_seen: string;
+  days_seen: number;
+  status: AutomationStatus;
+  built_path: string | null;
+  candidate: AutomationCandidate;
+}
+
+export interface Automation {
+  date: string;
+  candidates: AutomationCandidate[];
+  recurring: RecurringAutomation[];
+  backlog: BacklogEntry[];
+}
+
+export interface BuildResult {
+  workflow_key: string;
+  workflow_name: string;
+  script_path: string;
+  draft_path: string;
 }
 
 // ---- Fetch helpers ---------------------------------------------------------
@@ -216,6 +370,47 @@ export const api = {
   tasks: (days = 7) => getJSON<Tasks>(`/api/tasks?days=${days}`),
   stats: (days = 7) => getJSON<Stats>(`/api/stats?days=${days}`),
   heatmap: (days = 182) => getJSON<Heatmap>(`/api/heatmap?days=${days}`),
+  trends: (days = 30) => getJSON<Trends>(`/api/trends?days=${days}`),
+
+  screenshots: (date: string) =>
+    getJSON<Screenshots>(`/api/screenshots?date=${encodeURIComponent(date)}`),
+
+  automation: (date: string) =>
+    getJSON<Automation>(`/api/automation?date=${encodeURIComponent(date)}`),
+
+  plan: (date: string) => getJSON<Plan>(`/api/plan?date=${encodeURIComponent(date)}`),
+
+  async setPlan(date: string, priorities: string[], note?: string): Promise<Plan> {
+    const res = await fetch(`/api/plan?date=${encodeURIComponent(date)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ priorities, note: note ?? null }),
+    });
+    if (!res.ok) throw new Error(`Plan update failed (${res.status})`);
+    return (await res.json()) as Plan;
+  },
+
+  commitments: (limit = 14) =>
+    getJSON<{ commitments: Commitment[] }>(`/api/commitments?limit=${limit}`),
+
+  weekly: () => getJSON<{ narrative: WeeklyNarrative }>("/api/weekly"),
+
+  async setAutomationStatus(workflowKey: string, status: AutomationStatus): Promise<void> {
+    const res = await fetch(`/api/automation/${encodeURIComponent(workflowKey)}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (!res.ok) throw new Error(`Status update failed (${res.status})`);
+  },
+
+  async buildAutomation(workflowKey: string): Promise<BuildResult> {
+    const res = await fetch(`/api/automation/${encodeURIComponent(workflowKey)}/build`, {
+      method: "POST",
+    });
+    if (!res.ok) throw new Error(`Build failed (${res.status})`);
+    return (await res.json()) as BuildResult;
+  },
 
   async runCoach(date: string): Promise<CoachRunResult> {
     const res = await fetch(`/api/coach/run`, {

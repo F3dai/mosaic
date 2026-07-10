@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, categoryColor, categoryShade, categoryTint } from "../api";
+import { api, categoryColor, categoryShade, categoryTint, type Screenshot } from "../api";
 import { Panel, PanelSkeleton, Dot, Empty } from "./shared";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,10 @@ function fmtHour(h: number): string {
   if (h === 12) return "12PM";
   if (h === 0) return "12AM";
   return h > 12 ? `${h - 12}PM` : `${h}AM`;
+}
+
+function fmtTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 }
 
 function shiftDate(iso: string, d: number): string {
@@ -91,13 +96,134 @@ function layout(blocks: CalBlock[]): Placed[] {
   return placed;
 }
 
+// ---------------------------------------------------------------------------
+// Block popup with screenshots
+// ---------------------------------------------------------------------------
+
+function screenshotsForBlock(shots: Screenshot[], block: CalBlock): Screenshot[] {
+  const start = new Date(block.start).getTime();
+  const end = new Date(block.end).getTime();
+  return shots.filter((s) => {
+    const t = new Date(s.timestamp).getTime();
+    return t >= start - 5000 && t <= end + 5000;
+  });
+}
+
+interface BlockPopupProps {
+  block: CalBlock;
+  shots: Screenshot[];
+  onClose: () => void;
+}
+
+function BlockPopup({ block, shots, onClose }: BlockPopupProps) {
+  const [active, setActive] = useState(0);
+  const blockShots = screenshotsForBlock(shots, block);
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-3xl w-full p-0 overflow-hidden gap-0">
+        {/* header */}
+        <div
+          className="flex items-center gap-2.5 px-4 py-3 border-b border-border"
+          style={{ borderLeftWidth: 3, borderLeftColor: categoryColor(block.category) }}
+        >
+          <Dot color={categoryColor(block.category)} />
+          <div className="flex-1 min-w-0">
+            <div className="text-[13px] font-semibold text-foreground truncate">{block.title || block.app}</div>
+            <div className="text-[11px] text-muted-foreground">
+              {fmtTime(block.start)} – {fmtTime(block.end)} · {Math.round(block.minutes)}m · {block.category}
+            </div>
+          </div>
+        </div>
+
+        {blockShots.length === 0 ? (
+          <div className="px-4 py-8 text-center text-[12px] text-muted-foreground">
+            No screenshots captured during this block.
+          </div>
+        ) : (
+          <div className="flex flex-col gap-0">
+            {/* main image */}
+            <div className="relative bg-black">
+              <img
+                src={blockShots[active].image_url}
+                alt={fmtTime(blockShots[active].timestamp)}
+                className="w-full h-auto block max-h-[420px] object-contain"
+              />
+              {blockShots.length > 1 && (
+                <>
+                  {active > 0 && (
+                    <button
+                      onClick={() => setActive(a => a - 1)}
+                      className="absolute left-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-black/50 text-white hover:bg-black/75 transition-colors"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                  )}
+                  {active < blockShots.length - 1 && (
+                    <button
+                      onClick={() => setActive(a => a + 1)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-black/50 text-white hover:bg-black/75 transition-colors"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  )}
+                  <span className="absolute bottom-2 right-2 text-[11px] text-white/70 tabular-nums bg-black/40 px-1.5 py-0.5 rounded">
+                    {active + 1}/{blockShots.length}
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* thumbnail strip */}
+            {blockShots.length > 1 && (
+              <div className="flex gap-1.5 p-2 overflow-x-auto border-t border-border bg-secondary/40">
+                {blockShots.map((s, i) => (
+                  <button
+                    key={s.timestamp}
+                    onClick={() => setActive(i)}
+                    className={cn(
+                      "relative shrink-0 rounded overflow-hidden border transition-all duration-200",
+                      i === active ? "border-primary ring-1 ring-primary" : "border-border opacity-60 hover:opacity-100"
+                    )}
+                    style={{ width: 80, aspectRatio: "16/10" }}
+                  >
+                    <img src={s.image_url} alt={fmtTime(s.timestamp)} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* text preview */}
+            <div className="px-4 py-2 border-t border-border">
+              <p className="text-[11px] text-muted-foreground line-clamp-2">
+                {blockShots[active].text_preview}
+              </p>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main view
+// ---------------------------------------------------------------------------
+
 export default function CalendarView() {
   const [date, setDate] = useState(todayISO());
   const [mode, setMode] = useState<"day" | "week">("day");
+  const [activeBlock, setActiveBlock] = useState<CalBlock | null>(null);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["calendar", date],
     queryFn: () => api.calendar(date),
+  });
+
+  const { data: shotData } = useQuery({
+    queryKey: ["screenshots", date],
+    queryFn: () => api.screenshots(date),
+    enabled: !!activeBlock,
   });
 
   const present = new Set<string>();
@@ -111,7 +237,6 @@ export default function CalendarView() {
 
   return (
     <div className="flex flex-col gap-2.5">
-      {/* View header */}
       <div className="flex items-center justify-between mb-0.5">
         <h1 className="text-[13px] font-semibold text-muted-foreground uppercase tracking-wider">
           Calendar
@@ -129,7 +254,6 @@ export default function CalendarView() {
               {mode === "day" ? dayLabel(date) : monthLabel(data.week_start)}
             </span>
 
-            {/* Mode toggle */}
             <div className="inline-flex bg-secondary rounded p-0.5 gap-0.5">
               {(["day", "week", "month"] as const).map((m) => (
                 <button
@@ -150,25 +274,13 @@ export default function CalendarView() {
               ))}
             </div>
 
-            {/* Prev / Next */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6"
-              onClick={() => setDate(shiftDate(date, -step))}
-            >
+            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setDate(shiftDate(date, -step))}>
               <ChevronLeft size={13} />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6"
-              onClick={() => setDate(shiftDate(date, step))}
-            >
+            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setDate(shiftDate(date, step))}>
               <ChevronRight size={13} />
             </Button>
 
-            {/* Legend */}
             <div className="ml-auto flex gap-3 flex-wrap">
               {[...present].map((c) => (
                 <span key={c} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -181,45 +293,32 @@ export default function CalendarView() {
 
           {/* Grid */}
           <div className="cal-grid" style={{ gridTemplateColumns: cols }}>
-            {/* Column headers */}
             <div className="border-r border-border" />
             {renderDays.map((d: { date: string; weekday: string; day: number }) => (
-              <div
-                key={d.date}
-                className="text-center py-2 border-r border-border last:border-r-0"
-              >
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {d.weekday}
-                </div>
+              <div key={d.date} className="text-center py-2 border-r border-border last:border-r-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{d.weekday}</div>
                 <div className="text-[15px] font-bold text-foreground">{d.day}</div>
               </div>
             ))}
 
-            {/* Time body */}
             <div className="cal-body" style={{ gridTemplateColumns: cols }}>
-              {/* Gutter */}
               <div className="cal-gutter" style={{ height: GRID_H }}>
                 {HOURS.map((h, i) => (
-                  <div className="cal-hour" key={h} style={{ top: i * HOUR_PX }}>
-                    {fmtHour(h)}
-                  </div>
+                  <div className="cal-hour" key={h} style={{ top: i * HOUR_PX }}>{fmtHour(h)}</div>
                 ))}
               </div>
 
               {renderDays.map((d: { date: string; blocks: CalBlock[] }) => (
-                <div
-                  key={d.date}
-                  className="cal-day"
-                  style={{ height: GRID_H, backgroundSize: `100% ${HOUR_PX}px` }}
-                >
+                <div key={d.date} className="cal-day" style={{ height: GRID_H, backgroundSize: `100% ${HOUR_PX}px` }}>
                   {layout(d.blocks).map((p, i) => {
                     const w = `calc(${100 / p.lanes}% - ${GUTTER}px)`;
                     const left = `calc(${(100 / p.lanes) * p.lane}% + ${GUTTER / 2}px)`;
                     return (
                       <div
                         key={i}
-                        className="cal-block"
+                        className="cal-block cursor-pointer hover:brightness-95 transition-[filter] duration-150"
                         title={`${p.b.title} · ${p.b.app} · ${p.b.minutes}m`}
+                        onClick={() => setActiveBlock(p.b)}
                         style={{
                           top: p.top,
                           height: Math.max(MIN_BLOCK_H - GUTTER, p.height - GUTTER),
@@ -238,6 +337,15 @@ export default function CalendarView() {
             </div>
           </div>
         </Panel>
+      )}
+
+      {/* Block popup */}
+      {activeBlock && (
+        <BlockPopup
+          block={activeBlock}
+          shots={shotData?.screenshots ?? []}
+          onClose={() => setActiveBlock(null)}
+        />
       )}
     </div>
   );

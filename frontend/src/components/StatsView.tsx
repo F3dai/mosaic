@@ -3,6 +3,7 @@ import { api, categoryColor } from "../api";
 import { Dot, Empty, Panel, PanelSkeleton } from "./shared";
 import DayBarChart from "./DayBarChart";
 import Heatmap from "./Heatmap";
+import TrendsSection from "./TrendsSection";
 
 function KpiCard({ value, label }: { value: string; label: string }) {
   return (
@@ -50,6 +51,9 @@ export default function StatsView() {
           />
         </div>
       ) : null}
+
+      {/* Trends over 30 days */}
+      <TrendsSection />
 
       {/* Charts row */}
       <div className="grid grid-cols-[3fr_2fr] gap-2.5 items-start">

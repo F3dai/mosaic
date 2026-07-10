@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from ..aw.client import AW
 from ..coaching.aggregate import build_day_context
-from ..coaching.llm import _categorize as categorize
+from ..taxonomy import categorize
 from ..coaching.schemas import DailyNarrative
 from ..config import get_settings
 from ..ingest import metrics as metric_ingest
@@ -51,7 +51,8 @@ def health() -> dict:
     s = get_settings()
     aw_ok = True
     try:
-        AW(s.aw_url, name="mosaic-api").buckets()
+        with AW(s.aw_url, name="mosaic-api") as aw:
+            aw.buckets()
     except Exception:  # noqa: BLE001
         aw_ok = False
     return {"aw": "up" if aw_ok else "down", "provider": s.llm_provider, "model": s.active_profile().model}
@@ -60,7 +61,8 @@ def health() -> dict:
 @app.get("/api/timeline")
 def timeline(date: str | None = None) -> dict:
     s = get_settings()
-    ctx = build_day_context(AW(s.aw_url, name="mosaic-api"), s, _day(date))
+    with AW(s.aw_url, name="mosaic-api") as aw:
+        ctx = build_day_context(aw, s, _day(date))
     blocks = [
         {"start": b.start, "end": b.end, "app": b.app, "title": b.title,
          "minutes": b.minutes, "category": categorize(b.app)}
@@ -72,7 +74,8 @@ def timeline(date: str | None = None) -> dict:
 @app.get("/api/breakdown")
 def breakdown(date: str | None = None, by: str = "category") -> dict:
     s = get_settings()
-    ctx = build_day_context(AW(s.aw_url, name="mosaic-api"), s, _day(date))
+    with AW(s.aw_url, name="mosaic-api") as aw:
+        ctx = build_day_context(aw, s, _day(date))
     total = ctx.total_active_minutes or sum(a.minutes for a in ctx.apps) or 1.0
     if by == "app":
         items = [{"name": a.app, "minutes": a.minutes, "pct": round(100 * a.minutes / total, 1)} for a in ctx.apps]
@@ -109,23 +112,93 @@ def automation(date: str | None = None) -> dict:
     out = repo.get_output(s, _day(date))
     if out is None:
         raise HTTPException(404, "No coaching run for this date yet.")
-    return out.automation.model_dump(mode="json")
+    payload = out.automation.model_dump(mode="json")
+    payload["recurring"] = repo.get_recurring_automation_candidates(s, min_days_seen=2)
+    payload["backlog"] = repo.list_automation_backlog(s)
+    return payload
+
+
+class AutomationStatus(BaseModel):
+    status: str  # new | accepted | built | dismissed
+
+
+@app.post("/api/automation/{workflow_key}/status")
+def automation_status(workflow_key: str, body: AutomationStatus) -> dict:
+    s = get_settings()
+    if body.status not in ("new", "accepted", "built", "dismissed"):
+        raise HTTPException(422, f"Invalid status '{body.status}'.")
+    if not repo.set_automation_status(s, workflow_key, body.status):
+        raise HTTPException(404, f"No candidate '{workflow_key}'.")
+    return {"workflow_key": workflow_key, "status": body.status}
+
+
+@app.post("/api/automation/{workflow_key}/build")
+def automation_build(workflow_key: str) -> dict:
+    """Draft a real script for this workflow via the configured LLM. Takes a minute or two."""
+    from ..coaching import automate as automate_mod
+
+    s = get_settings()
+    try:
+        return automate_mod.build(s, workflow_key)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+class PlanBody(BaseModel):
+    priorities: list[str]
+    note: str | None = None
+
+
+@app.get("/api/plan")
+def get_plan(date: str | None = None) -> dict:
+    s = get_settings()
+    plan = repo.get_plan(s, _day(date))
+    return plan or {"date": str(_day(date)), "priorities": [], "note": None}
+
+
+@app.put("/api/plan")
+def put_plan(body: PlanBody, date: str | None = None) -> dict:
+    s = get_settings()
+    priorities = [p.strip() for p in body.priorities if p.strip()]
+    return repo.set_plan(s, _day(date), priorities, note=body.note)
+
+
+@app.get("/api/commitments")
+def commitments(limit: int = 14) -> dict:
+    s = get_settings()
+    return {"commitments": repo.list_commitments(s, limit=limit)}
+
+
+@app.get("/api/weekly")
+def weekly() -> dict:
+    """The most recent weekly review, if any."""
+    s = get_settings()
+    rows = repo.list_runs(s, limit=60)
+    week_dates = [r["date"] for r in rows if r["horizon"] == "week"]
+    if not week_dates:
+        raise HTTPException(404, "No weekly review yet. Run: mosaic coach run --horizon week")
+    out = repo.get_output(s, max(week_dates), horizon="week")
+    if out is None:
+        raise HTTPException(404, "No weekly review yet.")
+    return {"narrative": out.narrative.model_dump(mode="json")}
 
 
 @app.get("/api/metrics")
 def metrics(date: str | None = None) -> dict:
     s = get_settings()
-    aw = AW(s.aw_url, name="mosaic-api")
     defs = metric_ingest.list_defs(s)
     recent: list[dict] = []
-    for d in defs:
-        bid = metric_ingest.bucket_id(s, d["id"])
-        try:
-            for ev in aw.get_events(bid, limit=5):
-                recent.append({"metric": ev.data.get("metric"), "value": ev.data.get("value"),
-                               "at": ev.timestamp.isoformat(), "note": ev.data.get("note")})
-        except Exception:  # noqa: BLE001
-            pass
+    with AW(s.aw_url, name="mosaic-api") as aw:
+        for d in defs:
+            bid = metric_ingest.bucket_id(s, d["id"])
+            try:
+                for ev in aw.get_events(bid, limit=5):
+                    recent.append({"metric": ev.data.get("metric"), "value": ev.data.get("value"),
+                                   "at": ev.timestamp.isoformat(), "note": ev.data.get("note")})
+            except Exception:  # noqa: BLE001
+                pass
     recent.sort(key=lambda r: r["at"], reverse=True)
     return {"defs": defs, "recent": recent[:20]}
 
@@ -162,6 +235,11 @@ def heatmap(days: int = 182) -> dict:
     return aggregates.heatmap_data(get_settings(), days)
 
 
+@app.get("/api/trends")
+def trends(days: int = 30) -> dict:
+    return aggregates.trends_data(get_settings(), days)
+
+
 @app.get("/api/tasks")
 def tasks(days: int = 7) -> dict:
     return aggregates.tasks_data(get_settings(), days)
@@ -175,6 +253,59 @@ def calendar(date: str | None = None) -> dict:
 @app.get("/api/goals")
 def goals() -> dict:
     return aggregates.goals_data(get_settings())
+
+
+@app.get("/api/screenshots")
+def screenshots(date: str | None = None) -> dict:
+    """Return screenshot events for a given day, newest first."""
+    s = get_settings()
+    day = _day(date)
+    bucket = f"mosaic-screen_{s.hostname}"
+    start = datetime.combine(day, datetime.min.time()).astimezone()
+    end = start + timedelta(days=1)
+    items: list[dict] = []
+    try:
+        import httpx
+        r = httpx.get(
+            f"{s.aw_url}/api/0/buckets/{bucket}/events",
+            params={"start": start.isoformat(), "end": end.isoformat(), "limit": -1},
+            timeout=3,
+        )
+        if r.status_code == 200:
+            for ev in r.json():
+                data = ev.get("data", {})
+                image_path = data.get("image_path")
+                if not image_path:
+                    continue
+                # image_path may store UTC date; resolve to whichever file actually exists
+                stored = s.screenshots_dir / image_path
+                if not stored.exists():
+                    # try local-date equivalent (file moved from UTC dir)
+                    _, filename_part = image_path.split("/", 1)
+                    local_path = str(day) + "/" + filename_part
+                    if (s.screenshots_dir / local_path).exists():
+                        image_path = local_path
+                    else:
+                        continue  # file gone, skip
+                items.append({
+                    "timestamp": ev["timestamp"],
+                    "image_url": f"/api/screenshots/image/{image_path}",
+                    "text_preview": data.get("text", "")[:200],
+                    "chars": data.get("chars", 0),
+                })
+    except Exception:
+        pass
+    return {"date": str(day), "screenshots": items}
+
+
+@app.get("/api/screenshots/image/{date}/{filename}")
+def screenshot_image(date: str, filename: str) -> FileResponse:
+    """Serve a saved screenshot JPEG."""
+    s = get_settings()
+    path = s.screenshots_dir / date / filename
+    if not path.exists() or not path.is_file():
+        raise HTTPException(404, "Screenshot not found")
+    return FileResponse(path, media_type="image/jpeg")
 
 
 @app.post("/api/coach/run")

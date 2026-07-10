@@ -7,21 +7,27 @@ import FeedView from "./components/FeedView";
 import CalendarView from "./components/CalendarView";
 import TasksView from "./components/TasksView";
 import StatsView from "./components/StatsView";
+import ScreenshotsView from "./components/ScreenshotsView";
+import AutomationView from "./components/AutomationView";
 import {
   type LucideIcon,
   LayoutDashboard,
   CalendarDays,
   CheckSquare,
   BarChart2,
+  Camera,
+  Zap,
 } from "lucide-react";
 
-type View = "feed" | "calendar" | "tasks" | "stats";
+type View = "feed" | "calendar" | "tasks" | "stats" | "screenshots" | "automation";
 
 const NAV: { id: View; label: string; Icon: LucideIcon }[] = [
-  { id: "feed",     label: "Feed",     Icon: LayoutDashboard },
-  { id: "calendar", label: "Calendar", Icon: CalendarDays },
-  { id: "tasks",    label: "Tasks",    Icon: CheckSquare },
-  { id: "stats",    label: "Stats",    Icon: BarChart2 },
+  { id: "feed",        label: "Feed",        Icon: LayoutDashboard },
+  { id: "calendar",    label: "Calendar",    Icon: CalendarDays },
+  { id: "tasks",       label: "Tasks",       Icon: CheckSquare },
+  { id: "stats",       label: "Stats",       Icon: BarChart2 },
+  { id: "automation",  label: "Automation",  Icon: Zap },
+  { id: "screenshots", label: "Screenshots", Icon: Camera },
 ];
 
 function StatusDot() {
@@ -84,10 +90,12 @@ export default function App() {
 
         {/* Main content */}
         <main className="flex-1 overflow-y-auto p-3">
-          {view === "feed"     && <FeedView />}
-          {view === "calendar" && <CalendarView />}
-          {view === "tasks"    && <TasksView />}
-          {view === "stats"    && <StatsView />}
+          {view === "feed"        && <FeedView />}
+          {view === "calendar"    && <CalendarView />}
+          {view === "tasks"       && <TasksView />}
+          {view === "stats"       && <StatsView />}
+          {view === "automation"  && <AutomationView />}
+          {view === "screenshots" && <ScreenshotsView />}
         </main>
       </div>
     </TooltipProvider>

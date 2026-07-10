@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     db_path: Path = DATA_DIR / "mosaic.db"
     exports_dir: Path = DATA_DIR / "exports"
     llm_log_dir: Path = DATA_DIR / "llm"
+    screenshots_dir: Path = DATA_DIR / "screenshots"
+    automations_dir: Path = DATA_DIR / "automations"
     redaction_path: Path = CONFIG_DIR / "redaction.toml"
 
     # Optional rich capture
@@ -97,6 +99,13 @@ class Settings(BaseSettings):
                 supports_strict_schema=False,
                 strip_think=True,
             ),
+            # Headless `claude -p` — uses the Claude Code subscription login in
+            # ~/.claude, no API key and no per-token billing.
+            "claude_code": ProviderProfile(
+                name="claude_code",
+                model="sonnet",
+                supports_strict_schema=False,
+            ),
             "mock": ProviderProfile(name="mock", model="mock"),
         }
 
@@ -111,7 +120,8 @@ class Settings(BaseSettings):
         return profile
 
     def ensure_dirs(self) -> None:
-        for d in (self.db_path.parent, self.exports_dir, self.llm_log_dir):
+        for d in (self.db_path.parent, self.exports_dir, self.llm_log_dir,
+                  self.screenshots_dir, self.automations_dir):
             d.mkdir(parents=True, exist_ok=True)
 
 
