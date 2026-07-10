@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Loader2, ShieldAlert, ShieldCheck, RotateCcw } from "lucide-react";
+import { useTheme, ACCENTS, FONTS, type ThemeMode } from "../theme";
 
 // ---- small styled form primitives (no ui/ Input exists) --------------------
 
@@ -229,6 +230,7 @@ export default function SettingsView() {
         </p>
       </div>
 
+      <AppearanceSection />
       <SourcesSection config={config} />
       <CaptureSection config={config} />
       <CoachingSection config={config} />
@@ -417,6 +419,12 @@ function CoachingSection({ config }: { config: MosaicConfig }) {
       title="Coaching"
       action={<SaveButton onClick={() => mutation.mutate({ coaching: c })} pending={mutation.isPending} />}
     >
+      <p className="mb-2.5 text-[11px] text-muted-foreground leading-relaxed">
+        How the deterministic focus score is computed from your activity. A session counts as
+        "deep work" once it runs unbroken for the deep-session minutes below; frequent context
+        switching lowers the score, but switching while a Claude agent is running is discounted
+        (that's orchestration, not distraction). Tuning these shifts the score, not your data.
+      </p>
       <div className="grid grid-cols-2 gap-3">
         <NumField
           label="Deep session (min)"
@@ -456,6 +464,11 @@ function NudgeSection({ config }: { config: MosaicConfig }) {
       title="Nudge"
       action={<SaveButton onClick={() => mutation.mutate({ nudge: c })} pending={mutation.isPending} />}
     >
+      <p className="mb-2.5 text-[11px] text-muted-foreground leading-relaxed">
+        The nudge is a midday desktop notification checking your progress against the day's
+        plan (no LLM). It fires at the hour below and is skipped on quiet days with less than
+        the minimum activity. Changing the hour also requires updating the systemd timer.
+      </p>
       <div className="grid grid-cols-2 gap-3">
         <NumField
           label="Nudge hour (0–23)"
@@ -489,8 +502,18 @@ function LLMSection({ config }: { config: MosaicConfig }) {
       title="LLM"
       action={<SaveButton onClick={() => mutation.mutate({ llm: c })} pending={mutation.isPending} />}
     >
+      <p className="mb-2.5 text-[11px] text-muted-foreground leading-relaxed">
+        Mosaic makes two kinds of LLM calls. The <b>coach model</b> writes your daily and
+        weekly narrative, reconstructs projects &amp; tasks from your activity, and suggests
+        automations. The <b>automation model</b> writes the actual scripts when you build a
+        backlog item — leave it blank to reuse the coach model. Reading text off screenshots
+        is done locally with Tesseract OCR, not an LLM, so it isn't configured here.
+      </p>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Provider" hint="Env MOSAIC_LLM_PROVIDER still overrides this">
+        <Field
+          label="Provider"
+          hint="openrouter (cloud), ollama (local), claude_code (subscription), mock (offline). Env MOSAIC_LLM_PROVIDER overrides this."
+        >
           <select
             value={c.provider}
             onChange={(e) => setC({ ...c, provider: e.target.value })}
@@ -505,12 +528,108 @@ function LLMSection({ config }: { config: MosaicConfig }) {
           </select>
         </Field>
         <TextField
-          label="Model"
-          placeholder="e.g. anthropic/claude-3.5-sonnet"
+          label="Coach model"
+          hint="Model for narrative + task reconstruction"
+          placeholder="provider default"
           value={c.model}
           onChange={(v) => setC({ ...c, model: v })}
         />
+        <TextField
+          label="Automation model"
+          hint="Model that writes automation scripts — blank = same as coach"
+          placeholder="same as coach model"
+          value={c.automation_model}
+          onChange={(v) => setC({ ...c, automation_model: v })}
+        />
       </div>
+    </Panel>
+  );
+}
+
+// ---- Appearance ------------------------------------------------------------
+
+const MODE_OPTIONS: { id: ThemeMode; label: string }[] = [
+  { id: "system", label: "System" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+];
+
+function AppearanceSection() {
+  const { mode, accent, fontId, setMode, setAccent, setFont, reset } = useTheme();
+
+  return (
+    <Panel
+      title="Appearance"
+      action={
+        <button
+          onClick={reset}
+          className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+        >
+          <RotateCcw size={11} /> Reset
+        </button>
+      }
+    >
+      <p className="mb-2.5 text-[11px] text-muted-foreground leading-relaxed">
+        Visual preferences only — saved in this browser and applied instantly, no restart.
+      </p>
+
+      <SectionLabel>Theme</SectionLabel>
+      <div className="mb-3 flex gap-1.5">
+        {MODE_OPTIONS.map((m) => (
+          <button
+            key={m.id}
+            onClick={() => setMode(m.id)}
+            className={cn(
+              "rounded border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+              mode === m.id
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
+      <SectionLabel>Accent</SectionLabel>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {ACCENTS.map((a) => (
+          <button
+            key={a.id}
+            onClick={() => setAccent(a.color)}
+            title={a.label}
+            className={cn(
+              "h-6 w-6 rounded-full border-2 transition-transform hover:scale-110",
+              accent.toLowerCase() === a.color.toLowerCase()
+                ? "border-foreground"
+                : "border-transparent",
+            )}
+            style={{ background: a.color }}
+          />
+        ))}
+        <label className="ml-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          Custom
+          <input
+            type="color"
+            value={accent}
+            onChange={(e) => setAccent(e.target.value)}
+            className="h-6 w-8 cursor-pointer rounded border border-border bg-transparent p-0"
+          />
+        </label>
+      </div>
+
+      <SectionLabel>Font</SectionLabel>
+      <select
+        value={fontId}
+        onChange={(e) => setFont(e.target.value)}
+        className={cn(inputCls, "max-w-[240px]")}
+      >
+        {FONTS.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.label}
+          </option>
+        ))}
+      </select>
     </Panel>
   );
 }
@@ -565,22 +684,36 @@ function RedactionSection({ redaction }: { redaction: Redaction | undefined }) {
       title="Redaction"
       action={<SaveButton onClick={() => save.mutate()} pending={save.isPending} />}
     >
+      <p className="mb-3 text-[11px] text-muted-foreground leading-relaxed">
+        Redaction is Mosaic's privacy filter. When your activity is summarised for the coach
+        — and especially when a cloud provider like OpenRouter is used — anything matching a
+        rule below is stripped <b>before</b> it leaves your machine. Add an <b>app</b> (e.g.
+        <code className="mx-0.5 font-mono">Signal</code>) to exclude that app's activity; a
+        <b> title regex</b> to drop windows whose title matches (e.g.
+        <code className="mx-0.5 font-mono">(?i)password</code>); a <b>URL domain</b> to drop
+        browsing on that host. The <b>default action</b> decides what happens to a match:
+        <code className="mx-0.5 font-mono">drop</code> removes it entirely (its minutes fold
+        into "unassigned"), <code className="mx-0.5 font-mono">hash</code> replaces the text
+        with an opaque token (keeps timing, hides content), <code className="mx-0.5 font-mono">keep</code> logs
+        the match for review without removing it. It never affects what you see on this
+        dashboard — only what gets summarised or sent to the model.
+      </p>
       {disabled ? (
         <div className="mb-3 flex items-start gap-2.5 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5">
           <ShieldAlert size={16} className="mt-0.5 shrink-0 text-destructive" />
           <div className="text-[11.5px] leading-relaxed">
             <span className="font-semibold text-destructive">Redaction is OFF.</span>{" "}
             <span className="text-foreground">
-              Nothing is filtered before it reaches the coaching pipeline — window titles,
-              URLs and OCR text are stored as-is. Add rules below and save to turn on the
-              privacy filter.
+              No <code className="font-mono">redaction.toml</code> exists, so nothing is
+              filtered — window titles, URLs and OCR text reach the coaching pipeline (and any
+              cloud model) as-is. Add rules below and save to turn on the privacy filter.
             </span>
           </div>
         </div>
       ) : (
         <div className="mb-3 flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11.5px] text-emerald-700 dark:text-emerald-400">
           <ShieldCheck size={15} className="shrink-0" />
-          <span>Redaction is active. Matching activity is filtered before capture.</span>
+          <span>Redaction is active — matching activity is filtered before it's summarised.</span>
         </div>
       )}
 

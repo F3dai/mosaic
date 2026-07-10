@@ -102,7 +102,8 @@ class NudgeConfig(BaseModel):
 
 class LLMConfig(BaseModel):
     provider: str = ""  # blank = use existing Settings.llm_provider default
-    model: str = ""
+    model: str = ""  # blank = provider's default (coaching/default model)
+    automation_model: str = ""  # blank = use the same model as coaching
 
 
 class MosaicConfig(BaseModel):

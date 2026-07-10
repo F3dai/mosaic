@@ -47,4 +47,5 @@ min_active_minutes = 30.0 # skip the nudge below this much active time
 
 [llm]
 provider = ""             # blank = keep Settings default (env / mosaic.env win)
-model = ""                # blank = use the provider profile's default model
+model = ""                # blank = provider profile's default (coaching/default model)
+automation_model = ""     # blank = use the same model as coaching (the `model` above)

@@ -91,7 +91,11 @@ def build(settings: Settings, workflow_key: str, *, provider: str | None = None)
         f"This workflow was observed on {row['days_seen']} distinct day(s) "
         f"({row['first_seen']} → {row['last_seen']})."
     )
-    client = LLMClient(settings.active_profile(provider))
+    profile = settings.active_profile(provider)
+    automation_model = settings.config.llm.automation_model
+    if automation_model:
+        profile = profile.model_copy(update={"model": automation_model})
+    client = LLMClient(profile)
     text = client.complete_text(system=_SYSTEM.format(environment=_environment_line()), user=user)
     if not text.strip():
         raise RuntimeError("LLM returned an empty automation draft.")

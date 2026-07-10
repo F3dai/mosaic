@@ -395,6 +395,7 @@ export interface NudgeConfig {
 export interface LLMConfig {
   provider: string;
   model: string;
+  automation_model: string;
 }
 
 export interface SettingsMeta {

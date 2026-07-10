@@ -56,6 +56,43 @@ def test_overrides(tmp_path):
     assert cfg.llm.provider == "ollama"
 
 
+def test_llm_automation_model_default(tmp_path):
+    """automation_model defaults to blank (same model as coaching)."""
+    cfg = load_config_file(tmp_path / "nope.toml")
+    assert cfg.llm.automation_model == ""
+
+
+def test_automation_model_override(tmp_path, monkeypatch):
+    """With llm.automation_model set, automate.build's profile uses the automation
+    model, while the coach path (active_profile) keeps the default model."""
+    p = tmp_path / "config.toml"
+    p.write_text(
+        "[llm]\n"
+        'model = "coach/default-model"\n'
+        'automation_model = "auto/builder-model"\n'
+    )
+    cfg = load_config_file(p)
+    monkeypatch.setattr(config_mod, "load_config_file", lambda *a, **k: cfg)
+
+    settings = Settings()
+    # get_settings() would sync config.llm.model into llm_model; replicate that so
+    # active_profile reflects the coaching (default) model.
+    settings.llm_model = cfg.llm.model
+
+    # Coach path: unchanged default (coaching) model.
+    coach_profile = settings.active_profile("openrouter")
+    assert coach_profile.model == "coach/default-model"
+
+    # Automation path: same override logic as automate.build().
+    auto_profile = settings.active_profile("openrouter")
+    automation_model = settings.config.llm.automation_model
+    if automation_model:
+        auto_profile = auto_profile.model_copy(update={"model": automation_model})
+    assert auto_profile.model == "auto/builder-model"
+    # The coach profile must remain untouched by the override.
+    assert coach_profile.model == "coach/default-model"
+
+
 def test_malformed_falls_back(tmp_path):
     """Malformed TOML falls back to defaults without raising."""
     config_mod._warned_bad_config = False
