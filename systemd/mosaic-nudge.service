@@ -5,9 +5,9 @@ Wants=mosaic-aw-server.service
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/sev/Projects/mosaic/backend
+WorkingDirectory=%h/Projects/mosaic/backend
 EnvironmentFile=%h/.config/mosaic/mosaic.env
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 # notify-send needs the session bus when run from a user unit
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
-ExecStart=/home/sev/.local/bin/uv run mosaic nudge
+ExecStart=%h/.local/bin/uv run mosaic nudge

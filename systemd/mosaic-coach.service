@@ -5,7 +5,7 @@ Wants=mosaic-aw-server.service
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/sev/Projects/mosaic/backend
+WorkingDirectory=%h/Projects/mosaic/backend
 EnvironmentFile=%h/.config/mosaic/mosaic.env
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/home/sev/.local/bin/uv run mosaic coach run --date today
+ExecStart=%h/.local/bin/uv run mosaic coach run --date today

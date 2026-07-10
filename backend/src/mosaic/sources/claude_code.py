@@ -58,6 +58,7 @@ def _do_scan() -> dict[Date, list[ClaudeSession]]:
     if not claude_dir.exists():
         return by_day
 
+    home_prefix = str(Path.home()).replace("/", "-") + "-"  # e.g. "-home-sev-"
     cutoff = _time.time() - _LOOKBACK_DAYS * 86400
     for path in claude_dir.rglob("*.jsonl"):
         if "subagents" in path.parts or "workflows" in path.parts:
@@ -72,7 +73,11 @@ def _do_scan() -> dict[Date, list[ClaudeSession]]:
 
         try:
             project_slug = path.relative_to(claude_dir).parts[0]
-            project = project_slug.replace("-home-sev-Projects-", "").replace("-", " / ").lstrip(" / ")
+            if project_slug.startswith(home_prefix):
+                project_slug = project_slug[len(home_prefix):]
+            if project_slug.startswith("Projects-"):
+                project_slug = project_slug[len("Projects-"):]
+            project = project_slug.replace("-", " / ").lstrip(" / ")
         except Exception:
             project = path.stem
 

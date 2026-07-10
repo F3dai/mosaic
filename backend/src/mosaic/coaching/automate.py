@@ -9,6 +9,8 @@ and marks the candidate as built. Nothing is executed — the user reviews first
 from __future__ import annotations
 
 import json
+import os
+import platform
 import re
 import stat
 from pathlib import Path
@@ -18,8 +20,8 @@ from ..store import repo
 from .llm import LLMClient
 from .schemas import AutomationCandidate
 
-_SYSTEM = """You are an automation engineer writing a personal script for a Linux user
-(Arch Linux, KDE Plasma on Wayland, zsh, Python 3.12 via uv, node, systemd --user available).
+_SYSTEM = """You are an automation engineer writing a personal script for a user on
+{environment}.
 
 You receive one observed workflow (name, description, evidence of the actual apps, window
 titles, and sequences involved). Write a REAL, runnable implementation — not pseudocode:
@@ -34,6 +36,29 @@ titles, and sequences involved). Write a REAL, runnable implementation — not p
 
 Reply with: one short paragraph explaining the approach, then EXACTLY ONE fenced code block
 containing the complete script."""
+
+
+def _environment_line() -> str:
+    """Describe the machine the script will run on, from the live environment."""
+    system = platform.system()
+    if system == "Darwin":
+        parts = [f"macOS {platform.mac_ver()[0]}".strip(), "launchd available"]
+    else:
+        os_name = system
+        try:
+            os_name = platform.freedesktop_os_release().get("PRETTY_NAME", system)
+        except OSError:
+            pass
+        parts = [os_name]
+        desktop = os.environ.get("XDG_CURRENT_DESKTOP")
+        session = os.environ.get("XDG_SESSION_TYPE")
+        if desktop:
+            parts.append(f"{desktop} on {session}" if session else desktop)
+        parts.append("systemd --user available")
+    shell = os.environ.get("SHELL")
+    if shell:
+        parts.insert(-1, Path(shell).name)
+    return ", ".join(parts)
 
 
 def _slug_path(settings: Settings, workflow_key: str) -> Path:
@@ -67,7 +92,7 @@ def build(settings: Settings, workflow_key: str, *, provider: str | None = None)
         f"({row['first_seen']} → {row['last_seen']})."
     )
     client = LLMClient(settings.active_profile(provider))
-    text = client.complete_text(system=_SYSTEM, user=user)
+    text = client.complete_text(system=_SYSTEM.format(environment=_environment_line()), user=user)
     if not text.strip():
         raise RuntimeError("LLM returned an empty automation draft.")
 

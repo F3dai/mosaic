@@ -13,7 +13,7 @@ test:                 ## run the hermetic backend test suite (mock provider, no 
 	cd backend && uv run pytest
 
 test-server-up:       ## ensure a testing aw-server-rust is running on 5666
-	@curl -sf $(TEST_AW)/api/0/info >/dev/null 2>&1 || ( setsid $(AW_RUST) --testing >/tmp/mosaic-aw-testing.log 2>&1 & )
+	@curl -sf $(TEST_AW)/api/0/info >/dev/null 2>&1 || ( nohup $(AW_RUST) --testing >/tmp/mosaic-aw-testing.log 2>&1 & )
 	@curl -s --retry 30 --retry-delay 1 --retry-connrefused $(TEST_AW)/api/0/info >/dev/null && echo "testing AW up on 5666"
 
 seed: test-server-up  ## inject a synthetic day into the testing store
@@ -28,7 +28,7 @@ doctor:               ## health checklist
 coach:                ## coach the live store (PROVIDER=openrouter for the real model)
 	cd backend && uv run mosaic coach run --date today --provider $(PROVIDER)
 
-serve:                ## run the FastAPI backend on :8000
+serve:                ## run the FastAPI backend on :6969
 	cd backend && uv run mosaic serve
 
 fmt:                  ## format + lint
