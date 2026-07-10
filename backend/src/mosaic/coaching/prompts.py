@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import sys
+from functools import lru_cache
 
 from dateutil import parser as dtparser
 
+from ..config import CONFIG_DIR
 from .schemas import CoachingOutput, DayContext
 
 _SYSTEM = """You are Mosaic, a personal coach over someone's own computer activity.
@@ -108,6 +111,52 @@ automation (object): {{"date": <same date>, "candidates": []}}
 Return only the JSON object. No markdown fences, no commentary."""
 
 
+# --- User-overridable system prompts -------------------------------------------------
+# A user may drop <name>.md into ~/.config/mosaic/prompts/ to replace a baked-in system
+# prompt. Names map to the constants above. Overrides are read once per process (presence
+# is checked on the first build()/build_week() call). The day prompt is still .format()ed
+# with {horizon}, so overrides must keep that placeholder and double any literal JSON brace
+# as {{ }} — an override that would raise on .format() is warned about once and ignored.
+_PROMPTS_DIR = CONFIG_DIR / "prompts"
+_PROMPT_DEFAULTS: dict[str, str] = {"day_system": _SYSTEM, "week_system": _WEEK_SYSTEM}
+_warned_prompts: set[str] = set()
+
+
+@lru_cache(maxsize=None)
+def _load_prompt_template(name: str) -> str:
+    """Return the <name>.md override contents if present and non-empty, else the built-in."""
+    default = _PROMPT_DEFAULTS[name]
+    path = _PROMPTS_DIR / f"{name}.md"
+    try:
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            if text.strip():
+                return text
+    except OSError as exc:  # unreadable override should never break a coach run
+        if name not in _warned_prompts:
+            _warned_prompts.add(name)
+            print(f"mosaic: could not read prompt override {path} ({exc}); using built-in.",
+                  file=sys.stderr)
+    return default
+
+
+def _system_prompt(name: str, **fmt: str) -> str:
+    """Load a (possibly overridden) system prompt. When ``fmt`` is given the template is
+    ``str.format``-ed; a bad override that KeyErrors/etc. falls back to the built-in once."""
+    template = _load_prompt_template(name)
+    if not fmt:
+        return template
+    try:
+        return template.format(**fmt)
+    except (KeyError, IndexError, ValueError) as exc:
+        if name not in _warned_prompts:
+            _warned_prompts.add(name)
+            print(f"mosaic: prompt override {name}.md is invalid ({exc!r}); using built-in. "
+                  f"Keep the {{{', '.join(fmt)}}} placeholder(s) and double literal braces as "
+                  "{{ }}.", file=sys.stderr)
+        return _PROMPT_DEFAULTS[name].format(**fmt)
+
+
 def build_week(end_day, week_rows: list[dict], day_narratives: list[dict],
                plans: list[dict], commitments: list[dict],
                avg_focus: int, total_minutes: float, categories: dict[str, float]) -> tuple[str, str]:
@@ -138,7 +187,7 @@ def build_week(end_day, week_rows: list[dict], day_narratives: list[dict],
     cat_str = ", ".join(f"{n} {m:.0f}m" for n, m in sorted(categories.items(), key=lambda kv: -kv[1]))
     lines.append(f"WEEK AVERAGE FOCUS: {avg_focus}. WEEK TOTAL: {total_minutes:.0f} min. "
                  f"CATEGORY MIX: {cat_str}")
-    return _WEEK_SYSTEM, "\n".join(lines)
+    return _system_prompt("week_system"), "\n".join(lines)
 
 
 def _build_yesterday_block(prior: CoachingOutput | None) -> str:
@@ -319,7 +368,7 @@ def build(
     backlog: list[dict] | None = None,
     focus: object | None = None,
 ) -> tuple[str, str]:
-    system = _SYSTEM.format(horizon=horizon)
+    system = _system_prompt("day_system", horizon=horizon)
     coaching_context = _build_coaching_context(
         ctx, prior, trend, plan=plan, commitment=commitment, backlog=backlog, focus=focus
     )
