@@ -17,7 +17,6 @@ import logging
 import time as _time
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date as Date
 from pathlib import Path
 
 from dateutil import parser as dtparser
