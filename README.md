@@ -2,9 +2,9 @@
 
 # Mosaic
 
-### Your day, reconstructed — locally.
+### Understand and improve your productivity
 
-Mosaic turns your raw computer activity into a nightly **narrative**, real **projects and tasks**, a deterministic **focus score**, and **one honest nudge** for tomorrow. It's **local-first** — capture and storage never leave your machine, coaching runs on the LLM *you* choose (including fully local models), and it's open source top to bottom.
+Mosaic turns your raw computer activity into a nightly **narrative**, real **projects and tasks**, a deterministic **focus score**, and **one honest nudge** for tomorrow. Completely open source. Uses your claude code subscription.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/F3dai/mosaic/actions/workflows/ci.yml/badge.svg)](https://github.com/F3dai/mosaic/actions/workflows/ci.yml)
@@ -18,26 +18,17 @@ Mosaic turns your raw computer activity into a nightly **narrative**, real **pro
 
 ## What is Mosaic?
 
-Most time trackers hand you a messy activity log. Mosaic reads that log (via
-[ActivityWatch](https://activitywatch.net/)) and, once a night, an LLM **coach** makes
-sense of it: it writes a short narrative of *how* the day went, reconstructs the real
-projects and tasks you worked on, scores your focus from the timeline (in code, not by
-vibes), judges the day against the plan you set, and commits to **one** concrete change
-for tomorrow. A weekly review picks one change for next week.
-
-Capture and storage are **100% local**. The only thing that ever leaves your machine is
-the coaching call — to the provider you choose (including fully local options), and only
-after a redaction pass you control.
+Most time trackers hand you a messy activity log. Mosaic reads that log (via [ActivityWatch](https://activitywatch.net/)) and, once a night, an LLM **coach** makes
+sense of it: it writes a short narrative of *how* the day went, reconstructs the real projects and tasks you worked on, scores your focus from the timeline (in code, not by
+vibes), judges the day against the plan you set, and commits to **one** concrete change for tomorrow. A weekly review picks one change for next week.
 
 ## Why Mosaic?
 
 - **See where your time actually goes** — not app names, but *"you shipped the risks prototype, then lost 90 minutes context-switching between Slack and review."*
 - **Accountability that sticks** — state a plan; the coach checks whether you kept yesterday's one recommendation before making the next.
 - **Focus you can trust** — the focus score is computed from your timeline and fully explainable, and it discounts window-switching while your agents run (orchestration ≠ distraction).
-- **Yours, and only yours** — local-first, bring-your-own-LLM, no account, no telemetry, every line inspectable.
 
-Built for deep-work knowledge workers, freelancers who need to know where the hours went,
-and founders calibrating how their focus shifts week to week.
+Built for deep-work knowledge workers, freelancers who need to know where the hours went, and founders calibrating how their focus shifts week to week.
 
 ## How it compares
 
