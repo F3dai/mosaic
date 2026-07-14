@@ -9,7 +9,7 @@
   --radius: 0.375rem;
 
   /* backgrounds */
-  --background:         oklch(0.988 0.003 75);   /* #FBFBFA warm off-white */
+  --background:         oklch(0.96 0.006 75);    /* #F1F0EB warm off-white, set apart from --card */
   --foreground:         oklch(0.24 0.02 75);       /* #37352F notion near-black */
 
   /* card / surface */
@@ -40,8 +40,8 @@
   --destructive:        oklch(0.577 0.245 27.325);
 
   /* borders */
-  --border:             oklch(0.925 0.008 75);    /* #E9E8E4 warm hairline */
-  --input:              oklch(0.925 0.008 75);
+  --border:             oklch(0.88 0.008 75);     /* #D9D7D0 warm hairline */
+  --input:              oklch(0.88 0.008 75);
   --ring:               oklch(0.44 0.13 265);
 
   /* sidebar */
@@ -60,7 +60,9 @@
   --chart-3: #1F7FB5;
   --chart-4: #C2434A;
 
-  /* category token — used inline via style= */
+  /* category token — kept for reference; the actual palette Mosaic renders
+     with lives in api.ts (CATEGORY_COLORS / DARK_CATEGORY_COLORS), since
+     categoryColor() needs to branch on theme in JS, not just CSS. */
   --coding:   #F5A623;
   --comms:    #8B7CF6;
   --browsing: #4FB7F0;

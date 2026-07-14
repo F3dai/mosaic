@@ -10,7 +10,9 @@ export type Category =
   | "AI"
   | "Other";
 
-const CATEGORY_COLORS: Record<string, string> = {
+// Dark-card values — the originals. Left unsaturated on purpose; the dark
+// theme's near-black cards give them plenty of contrast as-is.
+const DARK_CATEGORY_COLORS: Record<string, string> = {
   Coding: "#F5A623",
   Comms: "#8B7CF6",
   Browsing: "#4FB7F0",
@@ -19,6 +21,23 @@ const CATEGORY_COLORS: Record<string, string> = {
   AI: "#34D399",
   Other: "#9AA0AA",
 };
+
+// Same hues, saturated up ~18% and darkened slightly so they hold their
+// own against white cards in light mode instead of reading pastel.
+const LIGHT_CATEGORY_COLORS: Record<string, string> = {
+  Coding: "#FFA208",
+  Comms: "#715DFF",
+  Browsing: "#2DB4FE",
+  Docs: "#936FFF",
+  Design: "#FC444B",
+  AI: "#1EDA95",
+  Other: "#9AA0AA",
+};
+
+function categoryColors(): Record<string, string> {
+  const isDark = document.documentElement.classList.contains("dark");
+  return isDark ? DARK_CATEGORY_COLORS : LIGHT_CATEGORY_COLORS;
+}
 
 // Backend narrative categories sometimes use display names; map onto the palette.
 const DISPLAY_ALIASES: Record<string, string> = {
@@ -39,10 +58,11 @@ const DISPLAY_ALIASES: Record<string, string> = {
 };
 
 export function categoryColor(name: string): string {
-  if (CATEGORY_COLORS[name]) return CATEGORY_COLORS[name];
+  const colors = categoryColors();
+  if (colors[name]) return colors[name];
   const alias = DISPLAY_ALIASES[name];
-  if (alias && CATEGORY_COLORS[alias]) return CATEGORY_COLORS[alias];
-  return CATEGORY_COLORS.Other;
+  if (alias && colors[alias]) return colors[alias];
+  return colors.Other;
 }
 
 // Light tint of a category color (for calendar block backgrounds).
