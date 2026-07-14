@@ -70,7 +70,7 @@ def test_ingest_counts_everything(settings, claude_dir):
         _user(7, "This session is being continued from a previous conversation..."),
         _line(8, type="user", isMeta=True, message={"role": "user", "content": "meta"}),
         _line(9, type="user", isCompactSummary=True, message={"role": "user", "content": "summary"}),
-        _user(10, "my key is sk-ant-abcdefghijklmnop keep it safe"),
+        _user(10, "my key is sk-ant-abcdefghijklmnop keep it safe"),  # gitleaks:allow — fake, tests redaction
         "not json at all {{{",                                 # malformed — skipped
         json.dumps({"type": "user", "message": {"content": "no timestamp -> last day"}}),
     ]

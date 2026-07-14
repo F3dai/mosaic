@@ -39,15 +39,14 @@ cd backend && XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_DATA_HOME=$XDG_DATA_HOME \
 make shots BASE=http://localhost:6969       # writes docs/images/<view>.png
 ```
 
-**The Feed and Reflect views don't respect that isolation.** `claude_code.py`'s
-source reader hardcodes `Path.home() / ".claude" / "projects"` — it ignores
-`XDG_DATA_HOME`/`XDG_CONFIG_HOME` and always reads your *real* Claude Code
-session history (Feed's "Agents (N Claude sessions)" chip, and everything
-Reflect shows). Also set `HOME` to an empty directory before step 2 so that
-lookup resolves to nothing instead of your real transcripts:
+**The Feed and Reflect views read Claude Code session data separately** from
+the AW-backed views — Feed's "Agents (N Claude sessions)" chip and everything
+Reflect shows come from `~/.claude/projects`, not the seeded AW store. Point
+that at an empty (or synthetic) directory too, or it'll read your real
+session history:
 
 ```bash
-export HOME=$(mktemp -d)   # in addition to the XDG_* vars above, before `mosaic serve`
+export MOSAIC_CLAUDE_PROJECTS_DIR=$(mktemp -d)   # in addition to the XDG_* vars above, before `mosaic serve`
 ```
 
 Diff the screenshot against the previous one before committing — if a Claude

@@ -12,6 +12,7 @@ A range query for 30 days then costs one scan, not 30.
 from __future__ import annotations
 
 import json
+import os
 import time as _time
 from collections import defaultdict
 from datetime import date as Date
@@ -53,6 +54,11 @@ def _scan() -> dict[Date, list[ClaudeSession]]:
 
 
 def claude_projects_dir() -> Path:
+    # Override lets demo/CI capture point this at an empty (or synthetic) dir
+    # instead of always reading the real ~/.claude/projects — see docs/images/README.md.
+    override = os.environ.get("MOSAIC_CLAUDE_PROJECTS_DIR")
+    if override:
+        return Path(override)
     return Path.home() / ".claude" / "projects"
 
 

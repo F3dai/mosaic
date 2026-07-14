@@ -166,6 +166,7 @@ Common ones (see `backend/src/mosaic/config.py` for the full list):
 | `MOSAIC_LLM_MODEL` | *(profile default)* | Override the active profile's model |
 | `MOSAIC_SEND_TITLE_SAMPLES` | `false` | Include a few sample window titles in prompts |
 | `MOSAIC_SCREENPIPE_URL` | *(unset)* | Optional richer capture source |
+| `MOSAIC_CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Where Feed/Reflect read Claude Code session transcripts from — override to isolate demo/test captures from your real session history |
 
 Storage paths (`MOSAIC_DB_PATH`, `MOSAIC_EXPORTS_DIR`, `MOSAIC_SCREENSHOTS_DIR`, …) default
 under `$XDG_DATA_HOME/mosaic/` (usually `~/.local/share/mosaic/`) and rarely need changing.
