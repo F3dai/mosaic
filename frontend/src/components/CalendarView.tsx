@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, categoryColor, categoryShade, categoryTint, type Screenshot } from "../api";
 import { Panel, PanelSkeleton, Dot, Empty } from "./shared";
@@ -8,12 +8,27 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const HOUR_PX = 44;
-const START_HOUR = 7;
-const END_HOUR = 19;
-const HOURS = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i);
-const GRID_H = HOURS.length * HOUR_PX;
+const DEFAULT_START_HOUR = 7;
+const DEFAULT_END_HOUR = 19;
 const MIN_BLOCK_H = 20;
 const GUTTER = 2;
+const VISIBLE_HOURS = DEFAULT_END_HOUR - DEFAULT_START_HOUR + 1;
+const SCROLL_H = VISIBLE_HOURS * HOUR_PX;
+
+/** Widen the default 7AM-7PM window to cover any block that would otherwise be clipped. */
+function hourBounds(days: { blocks: CalBlock[] }[]): { start: number; end: number } {
+  let start = DEFAULT_START_HOUR;
+  let end = DEFAULT_END_HOUR;
+  for (const d of days) {
+    for (const b of d.blocks) {
+      const s = new Date(b.start);
+      const e = new Date(b.end);
+      start = Math.min(start, Math.floor(s.getHours()));
+      end = Math.max(end, Math.ceil(e.getHours() + e.getMinutes() / 60));
+    }
+  }
+  return { start: Math.max(0, start), end: Math.min(24, end) };
+}
 
 interface CalBlock {
   start: string; end: string;
@@ -56,16 +71,16 @@ function monthLabel(weekStart: string): string {
   });
 }
 
-function layout(blocks: CalBlock[]): Placed[] {
+function layout(blocks: CalBlock[], startHour: number, gridH: number): Placed[] {
   const items = blocks
     .map((b) => {
       const s = new Date(b.start);
-      const startHour = s.getHours() + s.getMinutes() / 60;
-      const top = (startHour - START_HOUR) * HOUR_PX;
+      const blockStartHour = s.getHours() + s.getMinutes() / 60;
+      const top = (blockStartHour - startHour) * HOUR_PX;
       const height = Math.max(MIN_BLOCK_H, (b.minutes / 60) * HOUR_PX);
       return { b, top, height, bottom: top + height };
     })
-    .filter((it) => it.bottom > 0 && it.top < GRID_H)
+    .filter((it) => it.bottom > 0 && it.top < gridH)
     .sort((a, b) => a.top - b.top || a.bottom - b.bottom);
 
   const placed: Placed[] = [];
@@ -214,6 +229,7 @@ export default function CalendarView() {
   const [date, setDate] = useState(todayISO());
   const [mode, setMode] = useState<"day" | "week">("day");
   const [activeBlock, setActiveBlock] = useState<CalBlock | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["calendar", date],
@@ -234,6 +250,16 @@ export default function CalendarView() {
     : (data?.days ?? []);
   const cols = `48px repeat(${Math.max(renderDays.length, 1)}, 1fr)`;
   const step = mode === "day" ? 1 : 7;
+
+  const { start: startHour, end: endHour } = hourBounds(renderDays);
+  const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i);
+  const gridH = hours.length * HOUR_PX;
+
+  // Default the scroll position to the original 7AM-7PM window rather than
+  // showing the (possibly much taller) full range at once.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: (DEFAULT_START_HOUR - startHour) * HOUR_PX });
+  }, [date, mode, startHour]);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -301,16 +327,21 @@ export default function CalendarView() {
               </div>
             ))}
 
+            <div
+              ref={scrollRef}
+              className="cal-scroll"
+              style={{ gridColumn: "1 / -1", maxHeight: SCROLL_H, overflowY: "auto" }}
+            >
             <div className="cal-body" style={{ gridTemplateColumns: cols }}>
-              <div className="cal-gutter" style={{ height: GRID_H }}>
-                {HOURS.map((h, i) => (
+              <div className="cal-gutter" style={{ height: gridH }}>
+                {hours.map((h, i) => (
                   <div className="cal-hour" key={h} style={{ top: i * HOUR_PX }}>{fmtHour(h)}</div>
                 ))}
               </div>
 
               {renderDays.map((d: { date: string; blocks: CalBlock[] }) => (
-                <div key={d.date} className="cal-day" style={{ height: GRID_H, backgroundSize: `100% ${HOUR_PX}px` }}>
-                  {layout(d.blocks).map((p, i) => {
+                <div key={d.date} className="cal-day" style={{ height: gridH, backgroundSize: `100% ${HOUR_PX}px` }}>
+                  {layout(d.blocks, startHour, gridH).map((p, i) => {
                     const w = `calc(${100 / p.lanes}% - ${GUTTER}px)`;
                     const left = `calc(${(100 / p.lanes) * p.lane}% + ${GUTTER / 2}px)`;
                     return (
@@ -334,6 +365,7 @@ export default function CalendarView() {
                   })}
                 </div>
               ))}
+            </div>
             </div>
           </div>
         </Panel>
