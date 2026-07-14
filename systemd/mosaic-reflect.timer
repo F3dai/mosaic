@@ -1,0 +1,9 @@
+[Unit]
+Description=Mosaic daily reflection, nightly at 23:45 (after the coach run)
+
+[Timer]
+OnCalendar=*-*-* 23:45:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

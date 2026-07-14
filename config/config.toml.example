@@ -49,3 +49,11 @@ min_active_minutes = 30.0 # skip the nudge below this much active time
 provider = ""             # blank = keep Settings default (env / mosaic.env win)
 model = ""                # blank = provider profile's default (coaching/default model)
 automation_model = ""     # blank = use the same model as coaching (the `model` above)
+
+# Daily reflection on your own Claude Code usage (the Reflect page).
+[reflect]
+enabled = true              # nightly AI-collaboration reflection at 23:45
+include_prompt_text = true  # send secret-redacted prompt excerpts for task-type analysis
+prompt_text_local_only = true # excerpts only via claude_code/ollama; cloud APIs get metrics only
+max_prompt_samples = 25     # excerpts per day in the digest
+model = ""                  # blank = the provider's coaching model

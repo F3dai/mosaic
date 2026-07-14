@@ -107,7 +107,7 @@ elif [ "$OS" = linux ] && command -v systemctl >/dev/null 2>&1; then
   cp systemd/mosaic-*.service systemd/mosaic-*.timer "$HOME/.config/systemd/user/" 2>/dev/null || true
   systemctl --user daemon-reload
   for unit in mosaic-backend.service mosaic-screen.service \
-              mosaic-coach.timer mosaic-nudge.timer mosaic-weekly.timer; do
+              mosaic-coach.timer mosaic-nudge.timer mosaic-weekly.timer mosaic-reflect.timer; do
     if systemctl --user enable --now "$unit" >/dev/null 2>&1; then ok "$unit"; else warn "$unit (enable failed — check journalctl --user -u $unit)"; fi
   done
   warn "ActivityWatch units (aw-server, awatcher) are machine-specific — see systemd/README.md"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Mosaic daily reflection (AI-collaboration coaching from Claude Code sessions)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projects/mosaic/backend
+EnvironmentFile=%h/.config/mosaic/mosaic.env
+# claude_code provider shells out to `claude` (installed in ~/.local/bin)
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/uv run mosaic reflect run --date today

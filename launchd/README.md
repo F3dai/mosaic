@@ -10,6 +10,7 @@ so only Mosaic's own services are needed here:
 | `ai.mosaic.coach.plist` | nightly coaching run | daily 23:30 |
 | `ai.mosaic.nudge.plist` | midday desktop check-in (activity vs. plan) | daily 13:00 |
 | `ai.mosaic.weekly.plist` | weekly review (one change for next week) | Sunday 18:00 |
+| `ai.mosaic.reflect.plist` | daily AI-collaboration reflection (Claude Code sessions) | daily 23:45 |
 
 launchd does **not** expand `%h` or `~` — every plist uses the placeholder
 `/Users/USERNAME`. Replace it with your real home directory before installing:
@@ -42,6 +43,7 @@ launchctl load ~/Library/LaunchAgents/ai.mosaic.backend.plist
 launchctl load ~/Library/LaunchAgents/ai.mosaic.coach.plist
 launchctl load ~/Library/LaunchAgents/ai.mosaic.nudge.plist
 launchctl load ~/Library/LaunchAgents/ai.mosaic.weekly.plist
+launchctl load ~/Library/LaunchAgents/ai.mosaic.reflect.plist
 ```
 
 Start ActivityWatch.app once (and add it to Login Items) so the AW server is

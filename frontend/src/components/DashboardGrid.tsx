@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import RGL, { WidthProvider, type Layout } from "react-grid-layout";
 import { GripVertical, RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
@@ -41,11 +42,16 @@ function load(storageKey: string, defaults: Layout[]): Persisted {
 }
 
 /** One draggable/resizable cell. The cell frame clips + scrolls; the inner
- * content renders at its natural height and is measured for auto-fit. */
+ * content renders at its natural height and is measured for auto-fit — unless
+ * the user has manually resized it (pinned), in which case the content (and
+ * its panel background) stretches to fill the chosen size instead of leaving
+ * a gap below/beside it. */
 function GridCell({
+  manual,
   onMeasure,
   children,
 }: {
+  manual: boolean;
   onMeasure: (px: number) => void;
   children: React.ReactNode;
 }) {
@@ -70,7 +76,12 @@ function GridCell({
       </span>
       {/* Cell scrolls only when the user shrinks it below its content. */}
       <div className="h-full overflow-auto">
-        <div ref={contentRef}>{children}</div>
+        <div
+          ref={contentRef}
+          className={cn(manual && "mosaic-cell-fill flex h-full flex-col")}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -168,7 +179,9 @@ export default function DashboardGrid({
       >
         {panels.map((p) => (
           <div key={p.id}>
-            <GridCell onMeasure={(px) => onMeasure(p.id, px)}>{p.node}</GridCell>
+            <GridCell manual={manual.includes(p.id)} onMeasure={(px) => onMeasure(p.id, px)}>
+              {p.node}
+            </GridCell>
           </div>
         ))}
       </GridLayout>

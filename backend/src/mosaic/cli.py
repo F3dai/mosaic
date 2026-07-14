@@ -17,10 +17,12 @@ metric_app = typer.Typer(no_args_is_help=True, help="Define and log custom metri
 coach_app = typer.Typer(no_args_is_help=True, help="Run the coaching layer")
 plan_app = typer.Typer(no_args_is_help=True, help="State today's priorities (the coach judges the day against them)")
 automate_app = typer.Typer(no_args_is_help=True, help="The automation backlog: list, build, dismiss")
+reflect_app = typer.Typer(no_args_is_help=True, help="Daily reflection on your Claude Code usage")
 app.add_typer(metric_app, name="metric")
 app.add_typer(coach_app, name="coach")
 app.add_typer(plan_app, name="plan")
 app.add_typer(automate_app, name="automate")
+app.add_typer(reflect_app, name="reflect")
 
 
 def _repo_config_dir() -> Path:
@@ -303,6 +305,66 @@ def coach_run(
     typer.echo(f"  redaction: dropped={result.audit.dropped} masked={result.audit.masked}")
     if result.export_path:
         typer.echo(f"  exported: {result.export_path}")
+
+
+# --------------------------------------------------------------------- reflect ---
+@reflect_app.command("run")
+def reflect_run(
+    date: str = typer.Option("today", help="Day to reflect on"),
+    provider: str = typer.Option(None, help="Override provider: claude_code | openrouter | ollama | mock"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the computed digest (exactly what would be sent), no LLM call"),
+) -> None:
+    """Analyze the day's Claude Code sessions and generate an AI-collaboration reflection."""
+    from .coaching.llm import LLMError
+    from .reflect import pipeline as reflect_pipeline
+
+    s = get_settings()
+    if not s.config.reflect.enabled and not dry_run:
+        typer.echo("Reflect is disabled in config (reflect.enabled = false). Nothing to do.")
+        raise typer.Exit(0)
+    day = _parse_day(date)
+
+    try:
+        result = reflect_pipeline.run_reflect(day, s, provider=provider, dry_run=dry_run)
+    except LLMError as exc:
+        typer.echo(f"[error] LLM provider failed — nothing persisted: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+    if dry_run:
+        typer.echo(result.context.model_dump_json(indent=2))
+        typer.echo(f"\n[privacy] prompt excerpts included: {result.context.prompt_text_included} "
+                   f"({len(result.context.prompt_samples)} samples, {result.context.omitted_samples} "
+                   "dropped by denylist)")
+        return
+
+    out = result.output
+    assert out is not None
+    typer.echo(f"[{result.provider}:{result.model}] {result.latency_ms} ms")
+    typer.echo(f"  {out.headline}")
+    for a in out.collaboration_style:
+        typer.echo(f"  {a.dimension:12} {a.rating}")
+    for tip in out.automation_tips:
+        typer.echo(f"  → [{tip.feature}] {tip.tip}")
+
+
+@reflect_app.command("show")
+def reflect_show(date: str = typer.Option(None, help="Day to show (default: latest)")) -> None:
+    """Print a stored reflection."""
+    import json as _json
+
+    from .store import repo
+
+    s = get_settings()
+    row = repo.get_reflect_run(s, _parse_day(date) if date else None)
+    if row is None:
+        typer.echo("No reflection yet. Try: mosaic reflect run")
+        raise typer.Exit(1)
+    out = _json.loads(row["output_json"] or "{}")
+    typer.echo(f"{row['date']}  [{row['provider']}:{row['model']}]")
+    typer.echo(f"  {out.get('headline', '')}")
+    typer.echo(f"  {out.get('summary_markdown', '')}")
+    if out.get("reflective_question"):
+        typer.echo(f"  ? {out['reflective_question']}")
 
 
 # -------------------------------------------------------------------- automate ---

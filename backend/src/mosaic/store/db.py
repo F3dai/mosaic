@@ -98,6 +98,70 @@ CREATE TABLE IF NOT EXISTS day_summaries (
     finalized INTEGER NOT NULL DEFAULT 0,           -- 1 = immutable closed day
     computed_at TEXT
 );
+
+-- Reflect ingestion state: transcripts are append-only, so each file is read
+-- from its last byte offset instead of rescanned. If a file shrinks (rotation),
+-- the offset resets to 0.
+CREATE TABLE IF NOT EXISTS reflect_files (
+    path TEXT PRIMARY KEY,
+    byte_offset INTEGER NOT NULL DEFAULT 0,
+    mtime REAL NOT NULL DEFAULT 0,
+    size INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT
+);
+
+-- Per-(transcript file, local day) metric accumulators — everything the Reflect
+-- analyzer needs, computed without an LLM. Counters are additive across
+-- incremental ingest passes; *_json columns hold JSON histograms merged on update.
+CREATE TABLE IF NOT EXISTS reflect_sessions (
+    file TEXT NOT NULL,
+    day TEXT NOT NULL,                 -- YYYY-MM-DD (local)
+    project TEXT,
+    started_at TEXT,
+    ended_at TEXT,
+    prompts INTEGER NOT NULL DEFAULT 0,
+    assistant_msgs INTEGER NOT NULL DEFAULT 0,
+    tool_calls INTEGER NOT NULL DEFAULT 0,
+    interrupts INTEGER NOT NULL DEFAULT 0,
+    tool_errors INTEGER NOT NULL DEFAULT 0,
+    compactions INTEGER NOT NULL DEFAULT 0,
+    continuations INTEGER NOT NULL DEFAULT 0,
+    duplicate_prompts INTEGER NOT NULL DEFAULT 0,
+    short_prompts INTEGER NOT NULL DEFAULT 0,
+    reads INTEGER NOT NULL DEFAULT 0,
+    edits INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    model_json TEXT NOT NULL DEFAULT '{}',
+    tool_json TEXT NOT NULL DEFAULT '{}',
+    bash_json TEXT NOT NULL DEFAULT '{}',
+    files_json TEXT NOT NULL DEFAULT '{}',
+    slash_json TEXT NOT NULL DEFAULT '{}',
+    hour_json TEXT NOT NULL DEFAULT '{}',
+    secret_kinds_json TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (file, day)
+);
+
+-- Bounded pool of secret-redacted prompt excerpts per day, sampled into the
+-- Reflect digest (only when the provider gate allows prompt text at all).
+CREATE TABLE IF NOT EXISTS reflect_prompts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file TEXT NOT NULL,
+    day TEXT NOT NULL,
+    ts TEXT,
+    project TEXT,
+    text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reflect_prompts_day ON reflect_prompts(day);
+
+-- Token dedup: the same API response appears on multiple transcript lines (and
+-- across files), so usage only counts on first sight of (message.id, requestId).
+CREATE TABLE IF NOT EXISTS reflect_seen_usage (
+    key TEXT PRIMARY KEY,
+    day TEXT
+);
 """
 
 

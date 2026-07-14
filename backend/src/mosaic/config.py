@@ -106,12 +106,27 @@ class LLMConfig(BaseModel):
     automation_model: str = ""  # blank = use the same model as coaching
 
 
+class ReflectConfig(BaseModel):
+    """Daily AI-collaboration reflection over the user's Claude Code transcripts."""
+
+    enabled: bool = True
+    # Send secret-redacted prompt excerpts to the coaching model (needed for
+    # task-type classification). Metrics-only when off.
+    include_prompt_text: bool = True
+    # Even when excerpts are on, only include them for providers that keep text
+    # on-machine / on the user's own subscription (claude_code, ollama, mock).
+    prompt_text_local_only: bool = True
+    max_prompt_samples: int = 25
+    model: str = ""  # blank = the active provider's coaching model
+
+
 class MosaicConfig(BaseModel):
     capture: CaptureConfig = CaptureConfig()
     sources: SourcesConfig = SourcesConfig()
     coaching: CoachingConfig = CoachingConfig()
     nudge: NudgeConfig = NudgeConfig()
     llm: LLMConfig = LLMConfig()
+    reflect: ReflectConfig = ReflectConfig()
 
 
 _warned_bad_config = False

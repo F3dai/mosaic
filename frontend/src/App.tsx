@@ -9,6 +9,7 @@ import TasksView from "./components/TasksView";
 import StatsView from "./components/StatsView";
 import ScreenshotsView from "./components/ScreenshotsView";
 import AutomationView from "./components/AutomationView";
+import ReflectView from "./components/ReflectView";
 import SettingsView from "./components/SettingsView";
 import {
   type LucideIcon,
@@ -17,6 +18,7 @@ import {
   CheckSquare,
   BarChart2,
   Camera,
+  Sparkles,
   Zap,
   SlidersHorizontal,
 } from "lucide-react";
@@ -26,6 +28,7 @@ type View =
   | "calendar"
   | "tasks"
   | "stats"
+  | "reflect"
   | "screenshots"
   | "automation"
   | "settings";
@@ -35,6 +38,7 @@ const NAV: { id: View; label: string; Icon: LucideIcon }[] = [
   { id: "calendar",    label: "Calendar",    Icon: CalendarDays },
   { id: "tasks",       label: "Tasks",       Icon: CheckSquare },
   { id: "stats",       label: "Stats",       Icon: BarChart2 },
+  { id: "reflect",     label: "Reflect",     Icon: Sparkles },
   { id: "automation",  label: "Automation",  Icon: Zap },
   { id: "screenshots", label: "Screenshots", Icon: Camera },
   { id: "settings",    label: "Settings",    Icon: SlidersHorizontal },
@@ -104,6 +108,7 @@ export default function App() {
           {view === "calendar"    && <CalendarView />}
           {view === "tasks"       && <TasksView />}
           {view === "stats"       && <StatsView />}
+          {view === "reflect"     && <ReflectView />}
           {view === "automation"  && <AutomationView />}
           {view === "screenshots" && <ScreenshotsView />}
           {view === "settings"    && <SettingsView />}

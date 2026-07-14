@@ -54,6 +54,12 @@
   --sidebar-border:     oklch(0.925 0.008 75);
   --sidebar-ring:       oklch(0.44 0.13 265);
 
+  /* categorical chart palette (Reflect etc.) — validated for CVD + contrast */
+  --chart-1: #4C5BD4;
+  --chart-2: #B2690C;
+  --chart-3: #1F7FB5;
+  --chart-4: #C2434A;
+
   /* category token — used inline via style= */
   --coding:   #F5A623;
   --comms:    #8B7CF6;
@@ -89,6 +95,11 @@
 
   --border:             oklch(0.32 0.008 75);
   --input:              oklch(0.32 0.008 75);
+
+  --chart-1: #7C89E8;
+  --chart-2: #C08421;
+  --chart-3: #3E9CCB;
+  --chart-4: #CE6970;
 
   --sidebar:            oklch(0.22 0.008 75);
   --sidebar-foreground: oklch(0.92 0.006 75);
@@ -279,6 +290,19 @@ h1, h2, h3, h4, .font-heading {
 .react-grid-item > .react-resizable-handle::after {
   border-right-color: var(--muted-foreground);
   border-bottom-color: var(--muted-foreground);
+}
+
+/* Once a tile is manually resized, stretch its panel card (and background)
+ * to fill the chosen size instead of leaving an empty gap below/beside it. */
+.mosaic-cell-fill > [data-slot="card"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+.mosaic-cell-fill > [data-slot="card"] > [data-slot="card-content"]:last-child {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 
 /* ---- Misc ----------------------------------------------------------------- */

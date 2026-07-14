@@ -115,6 +115,67 @@ def list_runs(settings: Settings, limit: int = 60) -> list[dict]:
         return [dict(r) for r in rows]
 
 
+# ---------------------------------------------------------------- reflect runs ---
+# Reflect reuses the runs table with horizon='reflect' (UNIQUE(date, horizon)),
+# but its output/context are reflect schemas, so it gets its own helpers instead
+# of overloading the CoachingOutput-typed ones above.
+
+
+def save_reflect_run(
+    settings: Settings, *, date: Date | str, output, ctx_json: str, provider: str, model: str
+) -> int:
+    with open_db(settings.db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO runs (date, horizon, provider, model, created_at, day_context_json,
+                              redaction_audit_json, output_json, edited)
+            VALUES (?, 'reflect', ?, ?, ?, ?, '{}', ?, 0)
+            ON CONFLICT(date, horizon) DO UPDATE SET
+                provider=excluded.provider, model=excluded.model, created_at=excluded.created_at,
+                day_context_json=excluded.day_context_json, output_json=excluded.output_json
+            """,
+            (str(date), provider, model, _now(), ctx_json, output.model_dump_json()),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT id FROM runs WHERE date=? AND horizon='reflect'", (str(date),)
+        ).fetchone()
+        return int(row["id"])
+
+
+def get_reflect_run(settings: Settings, date: Date | str | None = None) -> dict | None:
+    """The reflect run for ``date``, or the most recent one when date is None."""
+    with open_db(settings.db_path) as conn:
+        if date is None:
+            row = conn.execute(
+                "SELECT * FROM runs WHERE horizon='reflect' ORDER BY date DESC LIMIT 1"
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT * FROM runs WHERE date=? AND horizon='reflect'", (str(date),)
+            ).fetchone()
+        return dict(row) if row else None
+
+
+def list_reflect_runs(settings: Settings, limit: int = 14) -> list[dict]:
+    with open_db(settings.db_path) as conn:
+        rows = conn.execute(
+            "SELECT date, provider, model, created_at, output_json FROM runs "
+            "WHERE horizon='reflect' ORDER BY date DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    out = []
+    for r in rows:
+        headline = ""
+        try:
+            headline = json.loads(r["output_json"] or "{}").get("headline", "")
+        except Exception:  # noqa: BLE001
+            pass
+        out.append({"date": r["date"], "provider": r["provider"], "model": r["model"],
+                    "created_at": r["created_at"], "headline": headline})
+    return out
+
+
 # ----------------------------------------------------------------- metric defs ---
 def save_metric_def(
     settings: Settings, *, id: str, type: str, prompt: str, min: float | None, max: float | None

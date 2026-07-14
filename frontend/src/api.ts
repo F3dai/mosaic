@@ -398,6 +398,14 @@ export interface LLMConfig {
   automation_model: string;
 }
 
+export interface ReflectConfig {
+  enabled: boolean;
+  include_prompt_text: boolean;
+  prompt_text_local_only: boolean;
+  max_prompt_samples: number;
+  model: string;
+}
+
 export interface SettingsMeta {
   config_path: string;
   exists: boolean;
@@ -412,6 +420,7 @@ export interface MosaicConfig {
   coaching: CoachingConfig;
   nudge: NudgeConfig;
   llm: LLMConfig;
+  reflect: ReflectConfig;
   meta: SettingsMeta;
 }
 
@@ -426,7 +435,107 @@ export type SettingsUpdate = {
   coaching?: Partial<CoachingConfig>;
   nudge?: Partial<NudgeConfig>;
   llm?: Partial<LLMConfig>;
+  reflect?: Partial<ReflectConfig>;
 };
+
+// ---- Reflect (daily AI-collaboration reflection) ----------------------------
+
+export interface ReflectBaseline {
+  metric: string;
+  today: number;
+  avg_7d: number | null;
+}
+
+export interface ReflectProject {
+  project: string;
+  sessions: number;
+  minutes: number;
+  prompts: number;
+}
+
+export interface ReflectTrendPoint {
+  date: string;
+  sessions: number;
+  minutes: number;
+  prompts: number;
+}
+
+export interface ReflectContext {
+  date: string;
+  sessions: number;
+  minutes: number;
+  prompts: number;
+  assistant_msgs: number;
+  tool_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  per_project: ReflectProject[];
+  hour_histogram: Record<string, number>;
+  model_mix: Record<string, number>;
+  tool_histogram: Record<string, number>;
+  bash_command_types: Record<string, number>;
+  top_edited_files: [string, number][];
+  autonomy_ratio: number;
+  read_edit_ratio: number | null;
+  short_prompt_pct: number;
+  slash_command_counts: Record<string, number>;
+  interrupts: number;
+  tool_errors: number;
+  tool_error_rate: number;
+  compactions: number;
+  continuations: number;
+  duplicate_prompts: number;
+  baselines: ReflectBaseline[];
+  trend_days: number;
+  trend: ReflectTrendPoint[];
+  most_active_weekday: string | null;
+  peak_hour: number | null;
+  secret_detections: { day: string; project: string; kind: string }[];
+  prompt_text_included: boolean;
+  omitted_samples: number;
+}
+
+export interface ReflectDimension {
+  dimension: "delegation" | "description" | "discernment" | "diligence";
+  rating: "developing" | "solid" | "strong";
+  assessment: string;
+  evidence: string[];
+}
+
+export interface ReflectAutomationTip {
+  feature: string;
+  tip: string;
+  why: string;
+}
+
+export interface ReflectOutput {
+  date: string;
+  headline: string;
+  summary_markdown: string;
+  collaboration_style: ReflectDimension[];
+  task_types: { name: string; share_pct: number; examples: string[] }[];
+  findings: { kind: "efficiency" | "style" | "hygiene" | "strength"; title: string; detail: string; evidence: string[] }[];
+  automation_tips: ReflectAutomationTip[];
+  reflective_question: string;
+}
+
+export interface ReflectData {
+  output: ReflectOutput;
+  context: ReflectContext;
+  meta: { date: string; provider: string; model: string; created_at: string };
+  history: { date: string; provider: string; model: string; created_at: string; headline: string }[];
+}
+
+export interface ReflectRunResult {
+  status: string;
+  run_id: number | null;
+  provider: string;
+  model: string;
+  latency_ms: number;
+  headline: string | null;
+}
 
 export interface SettingsResult extends MosaicConfig {
   restart_required?: boolean;
@@ -587,6 +696,22 @@ export const api = {
     });
     if (!res.ok) throw new Error(`LLM test failed (${res.status})`);
     return (await res.json()) as LLMTestResult;
+  },
+
+  reflect: (date?: string) =>
+    getJSON<ReflectData>(date ? `/api/reflect?date=${encodeURIComponent(date)}` : "/api/reflect"),
+
+  reflectPreview: () =>
+    getJSON<{ context: ReflectContext; prompt_text_included: boolean }>("/api/reflect/preview"),
+
+  async runReflect(date?: string): Promise<ReflectRunResult> {
+    const res = await fetch(`/api/reflect/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date }),
+    });
+    if (!res.ok) throw new Error(`Reflect run failed (${res.status})`);
+    return (await res.json()) as ReflectRunResult;
   },
 
   async runCoach(date: string): Promise<CoachRunResult> {

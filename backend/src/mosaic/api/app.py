@@ -316,6 +316,63 @@ def screenshot_image(date: str, filename: str) -> FileResponse:
     return FileResponse(path, media_type="image/jpeg")
 
 
+@app.get("/api/reflect")
+def reflect(date: str | None = None) -> dict:
+    """A stored daily reflection (latest by default) plus its computed context."""
+    import json as _json
+
+    s = get_settings()
+    row = repo.get_reflect_run(s, _day(date) if date else None)
+    if row is None:
+        raise HTTPException(404, "No reflection yet. Run: mosaic reflect run")
+    return {
+        "output": _json.loads(row["output_json"] or "{}"),
+        "context": _json.loads(row["day_context_json"] or "{}"),
+        "meta": {"date": row["date"], "provider": row["provider"], "model": row["model"],
+                 "created_at": row["created_at"]},
+        "history": repo.list_reflect_runs(s, limit=14),
+    }
+
+
+class ReflectRun(BaseModel):
+    date: str | None = None
+    provider: str | None = None
+
+
+@app.post("/api/reflect/run")
+def reflect_run(body: ReflectRun) -> dict:
+    from ..coaching.llm import LLMError
+    from ..reflect import pipeline as reflect_pipeline
+
+    s = get_settings()
+    try:
+        result = reflect_pipeline.run_reflect(_day(body.date), s, provider=body.provider)
+    except LLMError as exc:
+        raise HTTPException(502, f"LLM provider failed: {exc}") from exc
+    out = result.output
+    return {
+        "status": "done",
+        "run_id": result.run_id,
+        "provider": result.provider,
+        "model": result.model,
+        "latency_ms": result.latency_ms,
+        "headline": out.headline if out else None,
+    }
+
+
+@app.get("/api/reflect/preview")
+def reflect_preview(date: str | None = None) -> dict:
+    """Dry-run digest — byte-for-byte what a run would send to the model."""
+    from ..reflect import pipeline as reflect_pipeline
+
+    s = get_settings()
+    result = reflect_pipeline.run_reflect(_day(date), s, dry_run=True)
+    return {
+        "context": result.context.model_dump(mode="json"),
+        "prompt_text_included": result.context.prompt_text_included,
+    }
+
+
 @app.post("/api/coach/run")
 def coach_run(body: CoachRun) -> dict:
     from ..coaching import pipeline

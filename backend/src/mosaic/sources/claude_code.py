@@ -52,13 +52,31 @@ def _scan() -> dict[Date, list[ClaudeSession]]:
     return result
 
 
+def claude_projects_dir() -> Path:
+    return Path.home() / ".claude" / "projects"
+
+
+def project_name_from_path(path: Path, claude_dir: Path | None = None) -> str:
+    """Human-readable project name from a transcript path's directory slug."""
+    claude_dir = claude_dir or claude_projects_dir()
+    home_prefix = str(Path.home()).replace("/", "-") + "-"  # e.g. "-home-sev-"
+    try:
+        project_slug = path.relative_to(claude_dir).parts[0]
+        if project_slug.startswith(home_prefix):
+            project_slug = project_slug[len(home_prefix):]
+        if project_slug.startswith("Projects-"):
+            project_slug = project_slug[len("Projects-"):]
+        return project_slug.replace("-", " / ").lstrip(" / ")
+    except Exception:
+        return path.stem
+
+
 def _do_scan() -> dict[Date, list[ClaudeSession]]:
-    claude_dir = Path.home() / ".claude" / "projects"
+    claude_dir = claude_projects_dir()
     by_day: dict[Date, list[ClaudeSession]] = defaultdict(list)
     if not claude_dir.exists():
         return by_day
 
-    home_prefix = str(Path.home()).replace("/", "-") + "-"  # e.g. "-home-sev-"
     cutoff = _time.time() - _LOOKBACK_DAYS * 86400
     for path in claude_dir.rglob("*.jsonl"):
         if "subagents" in path.parts or "workflows" in path.parts:
@@ -71,15 +89,7 @@ def _do_scan() -> dict[Date, list[ClaudeSession]]:
         except Exception:
             continue
 
-        try:
-            project_slug = path.relative_to(claude_dir).parts[0]
-            if project_slug.startswith(home_prefix):
-                project_slug = project_slug[len(home_prefix):]
-            if project_slug.startswith("Projects-"):
-                project_slug = project_slug[len("Projects-"):]
-            project = project_slug.replace("-", " / ").lstrip(" / ")
-        except Exception:
-            project = path.stem
+        project = project_name_from_path(path, claude_dir)
 
         # Group this file's timestamped lines by local date → one session per (file, day).
         per_day: dict[Date, list[datetime]] = defaultdict(list)

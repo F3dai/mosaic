@@ -234,6 +234,7 @@ export default function SettingsView() {
       <SourcesSection config={config} />
       <CaptureSection config={config} />
       <CoachingSection config={config} />
+      <ReflectSection config={config} />
       <NudgeSection config={config} />
       <LLMSection config={config} />
       <RedactionSection redaction={redaction} />
@@ -289,6 +290,91 @@ function SourcesSection({ config }: { config: MosaicConfig }) {
             onChange={(v) => setS({ ...s, [key]: v })}
           />
         ))}
+      </div>
+    </Panel>
+  );
+}
+
+// ---- Reflect ---------------------------------------------------------------
+
+function ReflectSection({ config }: { config: MosaicConfig }) {
+  const { mutation } = useSettingsSave();
+  const [r, setR] = useState(config.reflect);
+  useEffect(() => setR(config.reflect), [config.reflect]);
+  const [preview, setPreview] = useState<string | null>(null);
+  const previewMut = useMutation({
+    mutationFn: api.reflectPreview,
+    onSuccess: (res) => setPreview(JSON.stringify(res.context, null, 2)),
+  });
+
+  return (
+    <Panel
+      title="Reflect"
+      action={<SaveButton onClick={() => mutation.mutate({ reflect: r })} pending={mutation.isPending} />}
+    >
+      <p className="mb-1 text-[11px] text-muted-foreground leading-relaxed">
+        Nightly (23:45) analysis of your own Claude Code sessions — usage metrics are computed
+        locally; one LLM call interprets them into the Reflect page.
+      </p>
+      <div className="divide-y divide-border/60">
+        <ToggleRow
+          label="Daily reflection"
+          hint="Analyze yesterday's Claude Code transcripts and generate an AI-collaboration summary"
+          checked={r.enabled}
+          onChange={(v) => setR({ ...r, enabled: v })}
+        />
+        <ToggleRow
+          label="Include prompt excerpts"
+          hint="Send up to the sample limit of short, secret-redacted prompt excerpts so the model can classify task types. Off = metrics only."
+          checked={r.include_prompt_text}
+          onChange={(v) => setR({ ...r, include_prompt_text: v })}
+        />
+        <div className="pl-4">
+          <ToggleRow
+            label="Only with local / subscription providers"
+            hint="Excerpts go only to claude_code (your subscription) or ollama. Cloud APIs like OpenRouter always get metrics only."
+            checked={r.prompt_text_local_only}
+            disabled={!r.include_prompt_text}
+            onChange={(v) => setR({ ...r, prompt_text_local_only: v })}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3 py-2.5">
+          <NumField
+            label="Excerpts per day"
+            hint="More = better task classification, larger digest"
+            value={r.max_prompt_samples}
+            disabled={!r.include_prompt_text}
+            onChange={(n) => setR({ ...r, max_prompt_samples: Math.max(0, Math.round(n)) })}
+          />
+          <TextField
+            label="Reflect model"
+            hint="Blank = the provider's coaching model; a fast model works — the numbers are pre-computed"
+            value={r.model}
+            placeholder="e.g. haiku"
+            onChange={(s) => setR({ ...r, model: s })}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-3 py-2">
+          <div className="min-w-0">
+            <div className="text-[12px] font-medium">Preview what would be sent</div>
+            <div className="text-[10.5px] text-muted-foreground leading-snug">
+              The exact digest — metrics and redacted excerpts — before anything reaches the model.
+              Same as <code className="font-mono">mosaic reflect run --dry-run</code>.
+            </div>
+          </div>
+          <Button
+            variant="outline" size="sm" className="h-7 text-[11px] shrink-0"
+            onClick={() => (preview ? setPreview(null) : previewMut.mutate())}
+            disabled={previewMut.isPending}
+          >
+            {previewMut.isPending ? <Loader2 size={12} className="animate-spin" /> : preview ? "Hide" : "Preview digest"}
+          </Button>
+        </div>
+        {preview && (
+          <pre className="max-h-[280px] overflow-auto rounded bg-secondary px-2.5 py-2 text-[10px] leading-relaxed">
+            {preview}
+          </pre>
+        )}
       </div>
     </Panel>
   );

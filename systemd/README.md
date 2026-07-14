@@ -25,7 +25,8 @@ systemctl --user enable --now \
   mosaic-screen.service \
   mosaic-coach.timer \
   mosaic-nudge.timer \
-  mosaic-weekly.timer
+  mosaic-weekly.timer \
+  mosaic-reflect.timer
 ```
 
 Also mask aw-qt so it doesn't grab port 5600 or start X11 watchers:
@@ -52,6 +53,7 @@ To pick up UI changes: `cd frontend && npm run build`, then `systemctl --user re
 | `mosaic-coach.service` + `.timer` | nightly coaching run at 23:30 | timer |
 | `mosaic-nudge.service` + `.timer` | midday desktop check-in (activity vs. plan) at 13:00 | timer |
 | `mosaic-weekly.service` + `.timer` | weekly review (one change for next week), Sun 18:00 | timer |
+| `mosaic-reflect.service` + `.timer` | daily AI-collaboration reflection (Claude Code sessions), 23:45 | timer |
 
 The backend and coach units load `~/.config/mosaic/mosaic.env` (LLM provider config).
 

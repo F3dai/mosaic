@@ -165,6 +165,11 @@ class LLMClient:
                     "--system-prompt", system,
                     "--output-format", "json",
                     "--tools", "",
+                    # Stops these runs writing their own transcripts into
+                    # ~/.claude/projects, which Reflect would otherwise
+                    # re-ingest as user activity. (--bare would be nice too,
+                    # but it breaks subscription auth: "Not logged in".)
+                    "--no-session-persistence",
                 ],
                 capture_output=True, text=True, timeout=600, env=env,
             )
