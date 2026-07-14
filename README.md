@@ -66,6 +66,7 @@ and founders calibrating how their focus shifts week to week.
 - **Deterministic focus score** — computed from the timeline, with explainable components; orchestration-aware.
 - **Weekly review** — reviews the last 7 days and proposes one structural change.
 - **Automation backlog** — repeated workflows the coach spots persist across days; it can draft a real script for review (never executed automatically).
+- **Reflect** — a nightly read on *how* you work with Claude Code itself: task-type mix, autonomy ratio, tool usage, model mix, scored across delegation, description, discernment, and diligence. Prompt excerpts are secret-redacted and, by default, only sent to providers that keep them on your machine or your own subscription (`claude_code`, `ollama`) — toggle or disable entirely in Settings.
 - **Midday nudge** — a desktop notification comparing hours-so-far against today's plan.
 - **Screenshot capture + OCR** and **custom metrics** (`mood`, `pushups`, …) onto the same local timeline.
 - **A configurable dashboard** — movable/resizable panels, editable coaching prompts, theming, and a Settings tab that edits everything (including the privacy filter).
@@ -145,13 +146,16 @@ audio/webcam stubs — in **[docs/configuration.md](docs/configuration.md)**.
 
 ## Daily use
 
-The dashboard is at **http://127.0.0.1:6969**. Timers run the evening coach (23:30), midday
-nudge (13:00), and weekly review (Sun 18:00). Everything is also on the CLI:
+The dashboard is at **http://127.0.0.1:6969**. Timers run the evening coach (23:30), the
+Reflect run (23:45), midday nudge (13:00), and weekly review (Sun 18:00). Everything is
+also on the CLI:
 
 ```
 mosaic doctor                                   # health checklist
 mosaic plan set "ship risks proto; 2 emails"    # today's priorities
 mosaic coach run [--horizon day|week] [--provider ...] [--dry-run]
+mosaic reflect run [--date today] [--provider ...] [--dry-run]  # AI-collaboration reflection
+mosaic reflect show [--date ...]                # print a stored reflection
 mosaic nudge                                    # midday check-in now
 mosaic automate list [--all] | build <key> | dismiss <key>
 mosaic rollup [--days 30]                        # recompute stats/trends rollups
@@ -170,6 +174,7 @@ Mosaic is a personal surveillance tool for an audience of one — you. Its desig
 - **The coaching call is the only egress**, and it sends a *redacted, aggregated* summary — never raw events — to the provider you chose. Choose `ollama` or `claude_code` for zero third-party egress.
 - **Redaction is the chokepoint.** `~/.config/mosaic/redaction.toml` (`apps`, `title_regex`, `url_domains`; `drop` or `mask`) is applied *after aggregation, before any prompt or network call*. If the file is absent, redaction is **off** and Mosaic warns — toggle and edit it from the Settings tab. Verify with `mosaic coach run --dry-run`.
 - **No account, no telemetry.** Secrets live only in `~/.config/mosaic/mosaic.env` (chmod 600), never in the repo. Automation scripts are written for review, never executed by Mosaic.
+- **Reflect reads your own Claude Code transcripts** (`~/.claude/projects`) for metrics and, optionally, redacted prompt excerpts. It runs the same secret-redaction pass as everything else, defaults prompt excerpts to `claude_code`/`ollama` only (`prompt_text_local_only` in config), and can be turned off entirely (`reflect.enabled = false`).
 
 See [SECURITY.md](SECURITY.md) for the full threat model and how to report issues.
 
@@ -178,7 +183,7 @@ See [SECURITY.md](SECURITY.md) for the full threat model and how to report issue
 | What | Where |
 |---|---|
 | ActivityWatch DB | `~/.local/share/activitywatch/` |
-| Mosaic DB (runs, plans, commitments, backlog, rollups, metrics) | `~/.local/share/mosaic/mosaic.db` |
+| Mosaic DB (runs incl. Reflect, plans, commitments, backlog, rollups, metrics) | `~/.local/share/mosaic/mosaic.db` |
 | Markdown exports · LLM traces · screenshots · drafted scripts | `~/.local/share/mosaic/{exports,llm,screenshots,automations}/` |
 | Config + secrets | `~/.config/mosaic/{config.toml,mosaic.env,redaction.toml}` |
 

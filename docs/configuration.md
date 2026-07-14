@@ -115,6 +115,19 @@ Inputs to the deterministic (code-computed) focus score.
 These are a file-based alternative to `MOSAIC_LLM_PROVIDER` / `MOSAIC_LLM_MODEL`. The env
 vars override them (see [Precedence](#precedence)).
 
+### `[reflect]` — daily AI-collaboration reflection
+
+Nightly analysis of your own Claude Code sessions (`~/.claude/projects`), surfaced on the
+Reflect tab. Runs at 23:45 alongside the other timers.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Turn the nightly Reflect run off entirely |
+| `include_prompt_text` | `true` | Send secret-redacted prompt excerpts to the coaching model for task-type classification; metrics-only when `false` |
+| `prompt_text_local_only` | `true` | Even with excerpts on, only include them for providers that keep text on-machine or on your own subscription (`claude_code`, `ollama`, `mock`) — cloud APIs get metrics only |
+| `max_prompt_samples` | `25` | Cap on prompt excerpts included per day's digest |
+| `model` | `""` | Blank = use the active provider's coaching model |
+
 ## `mosaic.env` — env vars and secrets
 
 `Settings` is populated from environment variables with the `MOSAIC_` prefix, plus
