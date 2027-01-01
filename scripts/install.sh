@@ -102,6 +102,11 @@ fi
 step "Background services"
 if [ "$DRYRUN" -eq 1 ]; then
   warn "test mode — not installing or enabling any services"
+  if [ "$OS" = mac ]; then
+    ./scripts/launchd.sh --dry-run "$XDG_CONFIG_HOME/launchd" >/dev/null \
+      && ok "launchd plists render and lint (not loaded)" \
+      || warn "launchd plists failed to render"
+  fi
 elif [ "$OS" = linux ] && command -v systemctl >/dev/null 2>&1; then
   mkdir -p "$HOME/.config/systemd/user"
   cp systemd/mosaic-*.service systemd/mosaic-*.timer "$HOME/.config/systemd/user/" 2>/dev/null || true
@@ -112,7 +117,11 @@ elif [ "$OS" = linux ] && command -v systemctl >/dev/null 2>&1; then
   done
   warn "ActivityWatch units (aw-server, awatcher) are machine-specific — see systemd/README.md"
 elif [ "$OS" = mac ]; then
-  warn "macOS uses launchd — see launchd/README.md to install the LaunchAgents (they need your username filled in)"
+  if ./scripts/launchd.sh; then
+    ok "launchd agents loaded (see launchd/README.md)"
+  else
+    warn "launchd agents failed — see launchd/README.md to install them by hand"
+  fi
   warn "Grant Screen Recording permission to the capture process (System Settings → Privacy & Security)"
 else
   warn "no systemd — start the backend manually: cd backend && uv run mosaic serve"
