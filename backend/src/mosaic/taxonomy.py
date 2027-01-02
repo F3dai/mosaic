@@ -9,7 +9,7 @@ computed under an older taxonomy.
 from __future__ import annotations
 
 # Bump whenever the category set or the categorize() rules change materially.
-TAXONOMY_VERSION = 3
+TAXONOMY_VERSION = 4
 
 # The canonical category set. Order is display priority (roughly value-descending).
 CATEGORIES: tuple[str, ...] = (
@@ -24,13 +24,13 @@ CATEGORIES: tuple[str, ...] = (
 
 # App-name substring → category. First match wins; browsers are handled separately.
 _APP_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("Coding", ("code", "ghostt", "ghostty", "term", "vim", "nvim", "jetbrains", "pycharm", "intellij", "node")),
-    ("Comms", ("slack", "discord", "mail", "thunderbird", "signal", "telegram", "zoom")),
+    ("Coding", ("code", "ghostt", "ghostty", "term", "vim", "nvim", "jetbrains", "pycharm", "intellij", "node", "cursor")),
+    ("Comms", ("slack", "discord", "mail", "thunderbird", "signal", "telegram", "zoom", "beeper", "whatsapp")),
     ("Docs", ("obsidian", "notion", "libre", "writer", "zathura", "okular", "office")),
     ("Design", ("figma", "blender", "gimp", "inkscape", "krita")),
 )
 
-_BROWSER_KEYS: tuple[str, ...] = ("chrome", "chromium", "firefox", "brave", "vivaldi", "safari", "arc")
+_BROWSER_KEYS: tuple[str, ...] = ("chrome", "chromium", "firefox", "brave", "vivaldi", "safari", "arc", "opera")
 
 # Browser window-title substring → category. Checked in order; first match wins.
 _TITLE_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
