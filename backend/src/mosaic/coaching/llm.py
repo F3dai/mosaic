@@ -60,6 +60,25 @@ def _extract_json(text: str, strip_think: bool) -> str:
     return text
 
 
+def _claude_error_detail(proc) -> str:
+    """Best error text from a failed `claude -p --output-format json` run.
+
+    With --output-format json the CLI reports errors such as "Not logged in"
+    in the JSON envelope on stdout and leaves stderr empty.
+    """
+    detail = (proc.stderr or "").strip()
+    if detail:
+        return detail
+    out = (proc.stdout or "").strip()
+    try:
+        envelope = json.loads(out)
+    except json.JSONDecodeError:
+        return out or "(no output)"
+    if isinstance(envelope, dict) and envelope.get("result"):
+        return str(envelope["result"])
+    return out or "(no output)"
+
+
 class LLMClient:
     def __init__(self, profile: ProviderProfile) -> None:
         self.profile = profile
@@ -178,7 +197,9 @@ class LLMClient:
         except subprocess.TimeoutExpired:
             raise RuntimeError("`claude` CLI timed out after 600s") from None
         if proc.returncode != 0:
-            raise RuntimeError(f"`claude` exited {proc.returncode}: {proc.stderr.strip()[:500]}")
+            raise RuntimeError(
+                f"`claude` exited {proc.returncode}: {_claude_error_detail(proc)[:500]}"
+            )
         try:
             envelope = json.loads(proc.stdout)
         except json.JSONDecodeError:
