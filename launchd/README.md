@@ -12,6 +12,8 @@ so only Mosaic's own services are needed here:
 | `ai.mosaic.weekly.plist` | weekly review (one change for next week) | Sunday 18:00 |
 | `ai.mosaic.reflect.plist` | daily AI-collaboration reflection (Claude Code sessions) | daily 23:45 |
 
+`make install` (or `scripts/launchd.sh`) does the steps below for you. By hand:
+
 launchd does **not** expand `%h` or `~` — every plist uses the placeholder
 `/Users/USERNAME`. Replace it with your real home directory before installing:
 
